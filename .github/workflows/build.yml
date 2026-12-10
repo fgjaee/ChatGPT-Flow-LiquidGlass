@@ -2,9 +2,9 @@ name: Build ChatGPT Flow
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, liquid-glass]
   push:
-    branches: [main]
+    branches: [main, liquid-glass]
   workflow_dispatch:
 
 permissions:
@@ -21,11 +21,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Ensure Android API 36
+        run: sdkmanager 'platforms;android-36'
       - name: Build and test debug APK
         run: python3 build.py --debug
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ChatGPT-Flow-debug
+          name: ChatGPT-Flow-English-debug
           path: dist/*/ChatGPT-Flow-*-debug.apk
           if-no-files-found: error
 

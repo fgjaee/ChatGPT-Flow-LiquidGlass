@@ -48,7 +48,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Module settings, diagnostics, floating Liquid Glass bottom bar, and interactive optical sandbox. */
 public final class MainActivity extends Activity {
     private static final long TAB_DURATION = 320;
-    private static final String VERSION = "1.0.33-lg.3";
+    private static final String VERSION = "1.0.33-lg.3.en1";
     private static final AtomicBoolean RESTARTING = new AtomicBoolean();
     private static final List<String> CONTROL_IDS = Arrays.asList(
             "enabled", "speed", "strength", "glass_enabled", "glass_blur", "glass_tint",
@@ -138,7 +138,7 @@ public final class MainActivity extends Activity {
         navLp.bottomMargin = dp(10);
         root.addView(liquidNav, navLp);
 
-        String[] titles = {"概览", "外观", "关于"}, icons = {"home", "sliders", "info"};
+        String[] titles = {"Overview", "Appearance", "About"}, icons = {"home", "sliders", "info"};
         for (int i = 0; i < 3; i++) {
             final int target = i;
             LinearLayout item = new LinearLayout(this);
@@ -285,7 +285,7 @@ public final class MainActivity extends Activity {
     private void updateNavigation(boolean animate) {
         for (int i = 0; i < 3; i++) {
             navItems[i].setSelected(i == page);
-            navItems[i].setContentDescription(new String[]{"概览", "外观", "关于"}[i] + (i == page ? "，当前页面" : ""));
+            navItems[i].setContentDescription(new String[]{"Overview", "Appearance", "About"}[i] + (i == page ? ", current page" : ""));
         }
         if (Build.VERSION.SDK_INT >= 33) {
             for (int i = 0; i < 3; i++) {
@@ -707,12 +707,12 @@ public final class MainActivity extends Activity {
     }
 
     private void overview(LinearLayout parent) {
-        heading(parent, "流光背景", "让每一次对话，都有自己的色彩。");
+        heading(parent, "Animated background", "Give every conversation its own color.");
 
         // Interactive Preview Sandbox: top segmented capsule + draggable simulated messages + bottom composer.
         FrameLayout hero = new FrameLayout(this);
         preview = new Preview();
-        preview.setContentDescription("交互式液态玻璃预览沙盒");
+        preview.setContentDescription("Interactive liquid glass preview");
         hero.addView(preview, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout overlay = column();
@@ -733,10 +733,10 @@ public final class MainActivity extends Activity {
         LinearLayout modePill = row();
         modePill.setGravity(Gravity.CENTER_VERTICAL);
         modePill.setPadding(dp(4), dp(3), dp(4), dp(3));
-        TextView tabChat = label("聊天", 12, text, true);
+        TextView tabChat = label("Chat", 12, text, true);
         tabChat.setGravity(Gravity.CENTER);
         tabChat.setPadding(dp(16), dp(7), dp(16), dp(7));
-        TextView tabWork = label("工作", 12, muted, true);
+        TextView tabWork = label("Work", 12, muted, true);
         tabWork.setGravity(Gravity.CENTER);
         tabWork.setPadding(dp(16), dp(7), dp(16), dp(7));
         modePill.addView(tabChat);
@@ -759,12 +759,12 @@ public final class MainActivity extends Activity {
         overlay.addView(topChrome, new LinearLayout.LayoutParams(-1, -2));
         space(overlay, 18);
 
-        TextView tag = label("INTERACTIVE SANDBOX  ·  手指上下拖动背景体验实时折射", 10, dark ? 0xffb6c7ff : 0xff3b59b8, true);
+        TextView tag = label("INTERACTIVE SANDBOX  ·  Drag to preview refraction", 10, dark ? 0xffb6c7ff : 0xff3b59b8, true);
         overlay.addView(tag);
         space(overlay, 6);
-        overlay.addView(label("清透液态玻璃", 23, text, true));
+        overlay.addView(label("Clear liquid glass", 23, text, true));
         space(overlay, 3);
-        overlay.addView(label("点击上方「聊天｜工作」或按住下方输入栏可体验弹性水滴", 11, dark ? 0xffc5c6d5 : 0xff5e647a, false));
+        overlay.addView(label("Tap Chat or Work, or hold the input bar to preview elastic glass.", 11, dark ? 0xffc5c6d5 : 0xff5e647a, false));
         space(overlay, 22);
 
         LinearLayout composer = row();
@@ -773,7 +773,7 @@ public final class MainActivity extends Activity {
         preview.composer = composer;
         Icon plus = new Icon("plus", text);
         composer.addView(plus, new LinearLayout.LayoutParams(dp(19), dp(19)));
-        TextView prompt = label("询问 ChatGPT", 13, dark ? 0xffd0d4e0 : 0xff6f7588, false);
+        TextView prompt = label("Ask ChatGPT", 13, dark ? 0xffd0d4e0 : 0xff6f7588, false);
         LinearLayout.LayoutParams promptLp = new LinearLayout.LayoutParams(0, -2, 1);
         promptLp.leftMargin = dp(12);
         composer.addView(prompt, promptLp);
@@ -789,29 +789,29 @@ public final class MainActivity extends Activity {
         space(parent, 18);
 
         LinearLayout master = card(parent);
-        toggle(master, "flow", "启用流光背景", "关闭后使用原生纯白／深色背景，液态玻璃仍独立生效", "enabled", true);
+        toggle(master, "flow", "Enable animated background", "When disabled, use the native light or dark background. Liquid glass remains active.", "enabled", true);
         space(parent, 16);
 
-        restartButton = action(parent, "重启 ChatGPT", this::restartChatGPT);
+        restartButton = action(parent, "Restart ChatGPT", this::restartChatGPT);
         updateRestartButton();
         space(parent, 10);
-        TextView hint = label("有 Root 时自动强行停止并重开；无 Root 时自动跳转系统应用详情页辅助停止。", 11, muted, false);
+        TextView hint = label("With root, force-stop and reopen automatically. Otherwise, open app info to stop manually.", 11, muted, false);
         hint.setGravity(Gravity.CENTER);
         parent.addView(hint);
 
-        section(parent, "运行诊断", "严格白名单安全保护");
+        section(parent, "Diagnostics", "Strict version allowlist");
         LinearLayout diag = card(parent);
-        hookStatusValue = statusRow(diag, "LSPosed 注入状态", "检测中…");
+        hookStatusValue = statusRow(diag, "LSPosed injection status", "Checking…");
         divider(diag);
-        versionStatusValue = statusRow(diag, "ChatGPT 版本兼容", "检测中…");
+        versionStatusValue = statusRow(diag, "ChatGPT compatibility", "Checking…");
         refreshDiagnostics();
 
-        section(parent, "当前光学参数", "四维全局联动");
+        section(parent, "Current optical settings", "Global optical controls");
         LinearLayout stats = row();
-        stat(stats, "面板透明度", prefs.getInt(ComposerOptics.TRANSPARENCY_KEY, ComposerOptics.DEFAULT_TRANSPARENCY) + "%", "glass");
+        stat(stats, "Panel transparency", prefs.getInt(ComposerOptics.TRANSPARENCY_KEY, ComposerOptics.DEFAULT_TRANSPARENCY) + "%", "glass");
         View gap = new View(this);
         stats.addView(gap, new LinearLayout.LayoutParams(dp(12), 1));
-        stat(stats, "彩虹色散", prefs.getInt(ComposerOptics.DISPERSION_KEY, ComposerOptics.DEFAULT_DISPERSION) + "%", "spark");
+        stat(stats, "Chromatic dispersion", prefs.getInt(ComposerOptics.DISPERSION_KEY, ComposerOptics.DEFAULT_DISPERSION) + "%", "spark");
         parent.addView(stats);
     }
 
@@ -839,19 +839,19 @@ public final class MainActivity extends Activity {
         }
 
         if (installedCode < 0) {
-            versionStatusValue.setText("未安装 ChatGPT");
+            versionStatusValue.setText("ChatGPT not installed");
             versionStatusValue.setTextColor(warnColor);
-            hookStatusValue.setText("等待安装目标应用");
+            hookStatusValue.setText("Waiting for ChatGPT installation");
             hookStatusValue.setTextColor(muted);
             return;
         }
 
         boolean supported = ComposeSymbols.isSupportedBuild(installedCode);
         if (supported) {
-            versionStatusValue.setText(installedName + " (" + installedCode + ") · 已验证支持");
+            versionStatusValue.setText(installedName + " (" + installedCode + ") · Verified compatible");
             versionStatusValue.setTextColor(okColor);
         } else {
-            versionStatusValue.setText(installedName + " (" + installedCode + ") · 未收录已停用");
+            versionStatusValue.setText(installedName + " (" + installedCode + ") · Unsupported; disabled");
             versionStatusValue.setTextColor(warnColor);
         }
 
@@ -861,124 +861,124 @@ public final class MainActivity extends Activity {
         long hookTime = diag.getLong("hook_time", 0L);
         if (hookTime > 0 && hookBuild == installedCode) {
             if (hookBuild == matchedBuild && supported) {
-                hookStatusValue.setText("已激活 · 握手正常");
+                hookStatusValue.setText("Active · Handshake successful");
                 hookStatusValue.setTextColor(okColor);
             } else {
-                hookStatusValue.setText("已注入 · 白名单拦截保护中");
+                hookStatusValue.setText("Injected · Blocked by version allowlist");
                 hookStatusValue.setTextColor(warnColor);
             }
         } else {
-            hookStatusValue.setText("待连接（重启 ChatGPT 后刷新）");
+            hookStatusValue.setText("Awaiting connection (restart ChatGPT to refresh)");
             hookStatusValue.setTextColor(muted);
         }
     }
 
     private void appearance(LinearLayout parent) {
-        heading(parent, "外观", "四维光学、120Hz 调度与动态追光，由你决定。");
+        heading(parent, "Appearance", "Customize optics, 120 Hz rendering and dynamic highlights.");
 
         if (Build.VERSION.SDK_INT >= 33) {
-            sectionLabel(parent, "一键光学预设", "spark");
+            sectionLabel(parent, "Optical presets", "spark");
             LinearLayout presetGrid = column();
             LinearLayout row1 = row();
-            presetChip(row1, "苹果标准", "96% 透明 · 标准棱镜", () -> applyOpticalPreset(96, 78, 68, 76, "已应用「苹果标准」预设"));
+            presetChip(row1, "Apple standard", "96% transparent · Standard prism", () -> applyOpticalPreset(96, 78, 68, 76, "Apple standard preset applied"));
             View g1 = new View(this);
             row1.addView(g1, new LinearLayout.LayoutParams(dp(10), 1));
-            presetChip(row1, "纯净无色散", "98% 透明 · 0% 彩虹边", () -> applyOpticalPreset(98, 74, 0, 68, "已应用「纯净无色散」预设"));
+            presetChip(row1, "Clear glass", "98% transparent · No rainbow edge", () -> applyOpticalPreset(98, 74, 0, 68, "Clear preset applied"));
             presetGrid.addView(row1);
             space(presetGrid, 10);
             LinearLayout row2 = row();
-            presetChip(row2, "高折光棱镜", "强凸透镜 · 绚丽色散", () -> applyOpticalPreset(96, 96, 95, 92, "已应用「高折光棱镜」预设"));
+            presetChip(row2, "High refraction", "Strong lens · Vibrant dispersion", () -> applyOpticalPreset(96, 96, 95, 92, "High-refraction preset applied"));
             View g2 = new View(this);
             row2.addView(g2, new LinearLayout.LayoutParams(dp(10), 1));
-            presetChip(row2, "微透柔光", "72% 透明 · 柔和衬字", () -> applyOpticalPreset(72, 58, 32, 70, "已应用「微透柔光」预设"));
+            presetChip(row2, "Soft translucent", "72% transparent · Soft backdrop", () -> applyOpticalPreset(72, 58, 32, 70, "Soft translucent preset applied"));
             presetGrid.addView(row2);
             parent.addView(presetGrid);
             space(parent, 24);
 
-            sectionLabel(parent, "四维全局液态玻璃光学", "glass");
+            sectionLabel(parent, "Global liquid glass optics", "glass");
             LinearLayout optics = card(parent);
-            slider(optics, "面板与输入框透明度", ComposerOptics.TRANSPARENCY_KEY,
+            slider(optics, "Panel and input transparency", ComposerOptics.TRANSPARENCY_KEY,
                     ComposerOptics.DEFAULT_TRANSPARENCY, 0, 100, "%");
-            description(optics, "联动输入框、侧栏与弹窗通透度。90% 起输入框完全零雾化透出实时聊天内容。");
+            description(optics, "Controls transparency of the input, sidebar and dialogs. At 90% and above, the input has no frosting.");
             divider(optics);
-            slider(optics, "全局边缘折射强度", ComposerOptics.REFRACTION_KEY,
+            slider(optics, "Global edge refraction", ComposerOptics.REFRACTION_KEY,
                     ComposerOptics.DEFAULT_REFRACTION, 0, 100, "%");
-            description(optics, "统一控制输入框、顶栏胶囊、圆形按钮、侧栏与弹窗拉弯底层画面的幅度。");
+            description(optics, "Controls distortion behind the input, top capsules, circular buttons, sidebar and dialogs.");
             divider(optics);
-            slider(optics, "彩虹光谱色散强度", ComposerOptics.DISPERSION_KEY,
+            slider(optics, "Chromatic dispersion strength", ComposerOptics.DISPERSION_KEY,
                     ComposerOptics.DEFAULT_DISPERSION, 0, 100, "%");
-            description(optics, "七波段光谱棱镜强度。设为 0% 可完全关闭彩虹色散边，获得极简纯净水晶。");
+            description(optics, "Controls the seven-band prism effect. Set to 0% for clear glass without rainbow edges.");
             divider(optics);
-            slider(optics, "镜面边缘高光强度", ComposerOptics.HIGHLIGHT_KEY,
+            slider(optics, "Specular edge highlight strength", ComposerOptics.HIGHLIGHT_KEY,
                     ComposerOptics.DEFAULT_HIGHLIGHT, 0, 100, "%");
-            description(optics, "控制玻璃外圈双瓣镜面亮线与焦散反光的锐利亮度。");
+            description(optics, "Controls the brightness of specular edge highlights and caustic reflections.");
             space(parent, 24);
         }
 
-        sectionLabel(parent, "性能、帧率与物理追光", "speed");
+        sectionLabel(parent, "Performance and motion", "speed");
         LinearLayout perf = card(parent);
         performanceModePicker(perf);
         if (Build.VERSION.SDK_INT >= 33) {
             divider(perf);
-            toggle(perf, "spark", "手机倾斜重力动态追光",
-                    "手动开启后，歪斜手机可见 360° 环绕边缘高光与折射摆动，平放与后台零耗电",
+            toggle(perf, "spark", "Tilt-responsive highlights",
+                    "Enable 360° highlights and refraction that respond to tilt. Pauses when flat or in the background.",
                     GravityTilt.PREF_KEY, false);
         }
         space(parent, 24);
 
-        sectionLabel(parent, "流光背景", "flow");
+        sectionLabel(parent, "Animated background", "flow");
         LinearLayout flow = card(parent);
-        slider(flow, "流动速度", "speed", 55, 1, 100, "");
-        description(flow, "调节渐变移动的快慢，数值越大，颜色流动越快。");
+        slider(flow, "Animation speed", "speed", 55, 1, 100, "");
+        description(flow, "Higher values make the gradient move faster.");
         divider(flow);
-        slider(flow, "色彩强度", "strength", 70, 0, 100, "%");
-        description(flow, "调节流光的鲜艳程度。设为 0% 或关闭流光开关均可使用纯原生背景 + 液态玻璃。");
+        slider(flow, "Color intensity", "strength", 70, 0, 100, "%");
+        description(flow, "Adjust background vibrancy. Set to 0% or disable animation for the native background with liquid glass.");
         space(parent, 24);
 
         boolean liquidOn = Build.VERSION.SDK_INT >= 33
                 && prefs.getBoolean(SettingsProvider.LIQUID_GLASS_PREF, true);
-        sectionLabel(parent, liquidOn ? "材质开关" : "材质开关与磨砂回退", "glass");
+        sectionLabel(parent, liquidOn ? "Material settings" : "Materials and frosted fallback", "glass");
         LinearLayout glass = card(parent);
         if (Build.VERSION.SDK_INT >= 33) {
-            toggle(glass, "glass", "液态玻璃",
+            toggle(glass, "glass", "Liquid glass",
                     liquidOn
-                            ? "全场景实时折射已开启；关闭后可切换并调节传统磨砂回退参数"
-                            : "已关闭液态玻璃，下方已展开传统磨砂材质与滚动边缘模糊参数",
+                            ? "Real-time refraction is enabled. Disable to configure traditional frosted glass."
+                            : "Liquid glass is disabled. Frosted glass and scroll edge blur settings are shown below.",
                     SettingsProvider.LIQUID_GLASS_PREF, true);
         }
         if (!liquidOn) {
             if (Build.VERSION.SDK_INT >= 33) divider(glass);
-            toggle(glass, "glass", "传统磨砂材质（回退）", "关闭液态玻璃时，为侧栏与弹窗提供传统高斯模糊磨砂", "glass_enabled", false);
+            toggle(glass, "glass", "Frosted glass (fallback)", "Use traditional Gaussian blur for the sidebar and dialogs when liquid glass is disabled.", "glass_enabled", false);
             divider(glass);
-            slider(glass, "传统磨砂模糊半径", "glass_blur", 22, 0, 60, " dp");
-            description(glass, "调节传统磨砂的高斯模糊半径。");
+            slider(glass, "Frosted glass blur radius", "glass_blur", 22, 0, 60, " dp");
+            description(glass, "Adjust the Gaussian blur radius.");
             divider(glass);
-            slider(glass, "传统磨砂底色浓度", "glass_tint", 38, 0, 100, "%");
-            description(glass, "调节传统磨砂混入的底色浓度。");
+            slider(glass, "Frosted glass tint intensity", "glass_tint", 38, 0, 100, "%");
+            description(glass, "Adjust the tint mixed into the frosted glass.");
         }
         space(parent, 24);
 
-        sectionLabel(parent, liquidOn ? "键盘兼容" : "边缘与键盘", liquidOn ? "keyboard" : "shade");
+        sectionLabel(parent, liquidOn ? "Keyboard compatibility" : "Edges and keyboard", liquidOn ? "keyboard" : "shade");
         LinearLayout edges = card(parent);
         if (!liquidOn) {
-            toggle(edges, "shade", "原阴影区域磨砂", "传统磨砂模式下将顶底栏滚动黑渐变替换为柔化磨砂", "footer_frosted", true);
+            toggle(edges, "shade", "Frosted scroll edges", "In frosted mode, replace dark scroll gradients at the top and bottom with soft blur.", "footer_frosted", true);
             divider(edges);
         }
-        toggle(edges, "keyboard", "移除键盘黑色遮罩", "实验功能：将流光延展到键盘下方，启用后收起并重开键盘", "ime_compat", false);
+        toggle(edges, "keyboard", "Remove dark keyboard overlay", "Experimental: extend the animated background beneath the keyboard. Close and reopen the keyboard after enabling.", "ime_compat", false);
         space(parent, 24);
 
-        sectionLabel(parent, "配置备份与分享（剪贴板 JSON）", "info");
+        sectionLabel(parent, "Backup and sharing (clipboard JSON)", "info");
         LinearLayout backupRow = row();
-        TextView exportBtn = secondaryAction(backupRow, "导出配置到剪贴板", this::exportConfigToClipboard);
+        TextView exportBtn = secondaryAction(backupRow, "Export to clipboard", this::exportConfigToClipboard);
         LinearLayout.LayoutParams expLp = new LinearLayout.LayoutParams(0, -2, 1);
         backupRow.updateViewLayout(exportBtn, expLp);
         View gap = new View(this);
         backupRow.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
-        TextView importBtn = secondaryAction(backupRow, "从剪贴板导入", this::importConfigFromClipboard);
+        TextView importBtn = secondaryAction(backupRow, "Import from clipboard", this::importConfigFromClipboard);
         LinearLayout.LayoutParams impLp = new LinearLayout.LayoutParams(0, -2, 1);
         backupRow.updateViewLayout(importBtn, impLp);
         parent.addView(backupRow);
-        note(parent, "无需存储权限，可直接复制 JSON 参数备份或分享给他人一键导入。");
+        note(parent, "Copy JSON settings to back up or share without storage permission.");
     }
 
     private void performanceModePicker(LinearLayout parent) {
@@ -986,7 +986,7 @@ public final class MainActivity extends Activity {
         box.setPadding(dp(20), dp(18), dp(20), dp(16));
         LinearLayout header = row();
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(label("性能与帧率模式", 15, text, true), new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(label("Performance and frame rate", 15, text, true), new LinearLayout.LayoutParams(0, -2, 1));
         TextView badge = label("", 11, accent, true);
         badge.setPadding(dp(9), dp(4), dp(9), dp(4));
         badge.setBackground(round(accentSoft, 10));
@@ -997,12 +997,12 @@ public final class MainActivity extends Activity {
         LinearLayout track = row();
         track.setPadding(dp(4), dp(4), dp(4), dp(4));
         track.setBackground(round(subtle, 16));
-        final String[] titles = {"省电优先", "原画自适应", "始终 120Hz"};
-        final String[] badges = {"0fps 休眠", "7 波段原画", "全程满帧"};
+        final String[] titles = {"Battery saver", "Adaptive quality", "Always 120 Hz"};
+        final String[] badges = {"0 fps idle", "7-band quality", "Full frame rate"};
         final String[] descs = {
-                "推荐：保持清透液态质感，静止阅读 0fps 休眠不发烫、滑动 60fps、3 通道轻量色散。",
-                "均衡：静止 16fps 缓慢流光、滑动交互 120Hz、完整 7 波段光谱色散与色彩增强。",
-                "极致流畅：全程 120Hz 满帧渲染＋完整 7 波段光谱色散（高刷新率功耗相对较高）。"
+                "Recommended: clear glass, 0 fps idle, 60 fps while scrolling, and lightweight 3-channel dispersion.",
+                "Balanced: 16 fps idle, 120 Hz interaction, full 7-band dispersion and enhanced colors.",
+                "Maximum smoothness: continuous 120 Hz rendering and full 7-band dispersion, with higher power use."
         };
         final TextView[] options = new TextView[3];
         final TextView caption = label("", 11, muted, false);
@@ -1085,30 +1085,30 @@ public final class MainActivity extends Activity {
         String json = ConfigBackup.exportPreferences(prefs);
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm == null) {
-            Toast.makeText(this, "无法访问系统剪贴板", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Cannot access the clipboard", Toast.LENGTH_SHORT).show();
             return;
         }
         cm.setPrimaryClip(ClipData.newPlainText("ChatGPT-Flow-LiquidGlass", json));
-        Toast.makeText(this, "已将当前 JSON 配置复制到剪贴板", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Current JSON settings copied to clipboard", Toast.LENGTH_SHORT).show();
     }
 
     private void importConfigFromClipboard() {
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip() == null
                 || cm.getPrimaryClip().getItemCount() == 0) {
-            Toast.makeText(this, "剪贴板为空，请先复制配置 JSON", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Clipboard is empty. Copy a settings JSON first.", Toast.LENGTH_SHORT).show();
             return;
         }
         CharSequence raw = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
         if (raw == null || !ConfigBackup.importPreferences(prefs, raw.toString())) {
-            Toast.makeText(this, "剪贴板内容不是有效的模块配置 JSON", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Clipboard does not contain valid module settings JSON", Toast.LENGTH_LONG).show();
             return;
         }
         readComposerOptics();
         syncPreviewSensor();
         getContentResolver().notifyChange(SettingsProvider.URI, null);
         reloadAppearancePage();
-        Toast.makeText(this, "已从剪贴板导入并应用配置", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Settings imported and applied", Toast.LENGTH_SHORT).show();
     }
 
     private void reloadAppearancePage() {
@@ -1118,7 +1118,7 @@ public final class MainActivity extends Activity {
     }
 
     private void about(LinearLayout parent) {
-        heading(parent, "关于", "简单设置，让聊天焕然一新。");
+        heading(parent, "About", "Simple settings for a fresh chat experience.");
         LinearLayout identity = card(parent);
         identity.setPadding(dp(23), dp(24), dp(23), dp(24));
         LinearLayout titleRow = row();
@@ -1130,29 +1130,29 @@ public final class MainActivity extends Activity {
         LinearLayout names = column();
         LinearLayout.LayoutParams namesLp = new LinearLayout.LayoutParams(0, -2, 1);
         namesLp.leftMargin = dp(15);
-        names.addView(label("ChatGPT 流光 · 液态玻璃", 18, text, true));
+        names.addView(label("ChatGPT Flow - Liquid Glass (English)", 18, text, true));
         space(names, 5);
         names.addView(label("FLOW  ·  " + VERSION, 11, muted, true));
         titleRow.addView(names, namesLp);
         identity.addView(titleRow);
         space(identity, 18);
-        identity.addView(label("120Hz 原生 VSync 自适应调度、苹果式无雾化光学折射、七波段光谱色散与 2D 弹性水滴交互。", 13, muted, false));
-        section(parent, "开始使用", "只需三步");
+        identity.addView(label("Adaptive native 120 Hz VSync, clear Apple-style refraction, seven-band dispersion and elastic 2D glass interactions.", 13, muted, false));
+        section(parent, "Getting started", "Three simple steps");
         LinearLayout guide = card(parent);
-        step(guide, "01", "启用模块", "在 LSPosed 中启用「ChatGPT 流光 · 液态玻璃」");
+        step(guide, "01", "Enable the module", "Enable ChatGPT Flow - Liquid Glass (English) in LSPosed.");
         divider(guide);
-        step(guide, "02", "选择作用域", "勾选「ChatGPT」");
+        step(guide, "02", "Select scope", "Select ChatGPT.");
         divider(guide);
-        step(guide, "03", "重新打开应用", "在概览点击「重启 ChatGPT」，首次使用可允许 Root 或跳转详情页强行停止");
-        section(parent, "版本信息", null);
+        step(guide, "03", "Reopen the app", "Tap Restart ChatGPT in Overview. Grant root or force-stop manually from app info.");
+        section(parent, "Version information", null);
         LinearLayout versions = card(parent);
-        info(versions, "模块版本", VERSION);
+        info(versions, "Module version", VERSION);
         divider(versions);
-        info(versions, "适配 ChatGPT", "1.2026.307 / 1.2026.314 / 1.2026.321 / 1.2026.328 / 1.2026.335");
+        info(versions, "Supported ChatGPT versions", "1.2026.307 / 1.2026.314 / 1.2026.321 / 1.2026.328 / 1.2026.335");
         divider(versions);
-        info(versions, "构建版本", "2630709 / 2630717 / 2630718 / 2631421 / 2631424 / 2631428 / 2631431 / 2631432 / 2632100 / 2632116 / 2632128 / 2632129 / 2632815 / 2633521");
+        info(versions, "Supported build codes", "2630709 / 2630717 / 2630718 / 2631421 / 2631424 / 2631428 / 2631431 / 2631432 / 2632100 / 2632116 / 2632128 / 2632129 / 2632815 / 2633521");
         divider(versions);
-        info(versions, "框架接口", "LSPosed API 102");
+        info(versions, "Framework API", "LSPosed API 102");
         space(parent, 22);
         TextView footer = label("FLOW WITH YOUR CONVERSATION", 10, muted, true);
         footer.setGravity(Gravity.CENTER);
@@ -1191,7 +1191,7 @@ public final class MainActivity extends Activity {
         copy.addView(caption);
         if (key.equals("enabled")) {
             effectLabel = caption;
-            caption.setText(prefs.getBoolean(key, fallback) ? "流光背景已开启 · 后台自动暂停" : "流光已关闭 · 液态玻璃仍独立生效");
+            caption.setText(prefs.getBoolean(key, fallback) ? "Animated background enabled · Pauses in background" : "Animated background disabled · Liquid glass remains active");
         }
         row.addView(copy, copyLp);
         Switch control = new Switch(this);
@@ -1281,7 +1281,7 @@ public final class MainActivity extends Activity {
         if (preview != null) preview.invalidate();
         if (liquidNav != null) liquidNav.invalidate();
         if (effectLabel != null && key.equals("enabled")) {
-            effectLabel.setText((Boolean) value ? "流光背景已开启 · 后台自动暂停" : "流光已关闭 · 液态玻璃仍独立生效");
+            effectLabel.setText((Boolean) value ? "Animated background enabled · Pauses in background" : "Animated background disabled · Liquid glass remains active");
         }
         if (page == 1 && key.equals(SettingsProvider.LIQUID_GLASS_PREF)) {
             reloadAppearancePage();
@@ -1301,7 +1301,7 @@ public final class MainActivity extends Activity {
         boolean busy = RESTARTING.get();
         restartButton.setEnabled(!busy);
         restartButton.setAlpha(busy ? .62f : 1f);
-        restartButton.setText(busy ? "正在重启 ChatGPT…" : "重启 ChatGPT");
+        restartButton.setText(busy ? "Restarting ChatGPT…" : "Restart ChatGPT");
     }
 
     private void openChatGptAppDetails(Context context) {
@@ -1317,7 +1317,7 @@ public final class MainActivity extends Activity {
     private void restartChatGPT() {
         Intent intent = getPackageManager().getLaunchIntentForPackage(ChatGptRestart.PACKAGE);
         if (intent == null) {
-            Toast.makeText(this, "未在当前 Android 用户中找到 ChatGPT", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "ChatGPT not found for the current Android user", Toast.LENGTH_LONG).show();
             return;
         }
         if (!RESTARTING.compareAndSet(false, true)) return;
@@ -1334,20 +1334,20 @@ public final class MainActivity extends Activity {
                     try {
                         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     } catch (ActivityNotFoundException | SecurityException error) {
-                        Toast.makeText(context, "已停止 ChatGPT，系统未能重新打开它", Toast.LENGTH_LONG).show();
+                        Toast.makeText(context, "ChatGPT stopped, but could not be reopened", Toast.LENGTH_LONG).show();
                     }
                     return;
                 }
                 if (result == ChatGptRestart.Result.NO_ROOT || result == ChatGptRestart.Result.DENIED) {
                     openChatGptAppDetails(context);
-                    Toast.makeText(context, "未获 Root 授权，已打开应用详情页，请点击「强行停止」后重开 ChatGPT", Toast.LENGTH_LONG).show();
+                    Toast.makeText(context, "Root not granted. Tap Force stop in app info, then reopen ChatGPT.", Toast.LENGTH_LONG).show();
                     return;
                 }
                 String message;
                 switch (result) {
-                    case STOP_FAILED: message = "Root 已授权，系统未能强行停止 ChatGPT"; break;
-                    case TIMED_OUT: message = "等待 Root 授权或停止 ChatGPT 超时"; break;
-                    default: message = "重启 ChatGPT 已中断";
+                    case STOP_FAILED: message = "Root granted, but ChatGPT could not be force-stopped"; break;
+                    case TIMED_OUT: message = "Timed out waiting for root access or ChatGPT to stop"; break;
+                    default: message = "ChatGPT restart interrupted";
                 }
                 Toast.makeText(context, message, Toast.LENGTH_LONG).show();
             });
