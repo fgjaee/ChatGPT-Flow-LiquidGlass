@@ -5,3 +5,7 @@ Based on upstream 1.0.33-lg.3. English settings, descriptions, status messages, 
 Builds: GitHub Actions → Build ChatGPT Flow → ChatGPT-Flow-English-debug artifact. Debug APK uses the upstream development signing certificate; export settings before replacing the upstream APK if signatures differ. The upstream package ID is retained. Do not enable two copies of the same module. Android 17 and newer ChatGPT builds remain unverified.
 
 Upstream: https://github.com/dx101625/ChatGPT-Flow-LiquidGlass (MIT). Preserve upstream license and attribution.
+
+## Experimental conversation extras (en2)
+
+Both default off under Appearance. Two-finger horizontal swipe uses the native sidebar and only selects an adjacent row when collection metadata explicitly identifies the selected chat and its neighbor. Auto read uses an observed stop-generation control followed by one newly available native Read aloud action stable across polls. Existing messages are not intentionally played. No conversation content is stored or transmitted. These adapters are independent of visual settings and Compose symbol allowlisting; accessibility metadata and hidden virtual-child lookup may be unavailable on some versions. They have not been device-tested. If a swipe cannot locate a row, it may leave the sidebar open. No claims of preserved scroll positions or drafts beyond refusing a detected draft.

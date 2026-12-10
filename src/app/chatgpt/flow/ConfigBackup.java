@@ -16,10 +16,10 @@ public final class ConfigBackup {
     private static final String[] BOOL_KEYS = {
             "enabled", "glass_enabled", SettingsProvider.LIQUID_GLASS_PREF,
             "footer_frosted", "ime_compat", FlowModule.PERFORMANCE_MODE_KEY,
-            FlowModule.HIGH_REFRESH_KEY, GravityTilt.PREF_KEY
+            FlowModule.HIGH_REFRESH_KEY, GravityTilt.PREF_KEY, ConversationExtras.SWIPE, ConversationExtras.AUTO_READ
     };
     private static final boolean[] BOOL_DEFAULTS = {
-            true, true, true, true, false, true, false, false
+            true, true, true, true, false, true, false, false, false, false
     };
 
     private static final String[] INT_KEYS = {

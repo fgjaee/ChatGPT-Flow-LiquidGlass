@@ -1,0 +1,331 @@
+package app.chatgpt.flow;
+
+import android.app.Activity;
+import android.database.ContentObserver;
+import android.database.Cursor;
+import android.graphics.Rect;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityNodeProvider;
+import android.widget.Toast;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/** Opt-in UI adapter. Never guesses conversation IDs or invokes private network APIs. */
+final class ConversationExtras {
+    static final String SWIPE = "conversation_swipe";
+    static final String AUTO_READ = "auto_read_completed";
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private Activity activity;
+    private boolean swipe, autoRead, watching, tracking, consumed, navigating;
+    private float startX, startY;
+    private long started, navTicket;
+    private final Set<String> previousRead = new HashSet<>();
+    private boolean generating;
+    private long finishedAt;
+    private String candidate;
+    private int stableCount;
+    private ContentObserver observer;
+    private static Method childId;
+    private static boolean triedChildId;
+
+    void resume(Activity a) {
+        if (activity == a && observer != null) return;
+        pause();
+        activity = a;
+        observer = new ContentObserver(handler) {
+            @Override public void onChange(boolean self) { refresh(); }
+        };
+        try { a.getContentResolver().registerContentObserver(SettingsProvider.URI, false, observer); }
+        catch (RuntimeException ignored) {}
+        refresh();
+    }
+
+    void pause() {
+        handler.removeCallbacks(poll);
+        if (activity != null && observer != null) {
+            try { activity.getContentResolver().unregisterContentObserver(observer); }
+            catch (RuntimeException ignored) {}
+        }
+        activity = null;
+        observer = null;
+        swipe = autoRead = watching = tracking = consumed = navigating = false;
+        navTicket++;
+        resetRead();
+    }
+
+    private void refresh() {
+        if (activity == null) return;
+        boolean s = false, r = false;
+        try (Cursor c = activity.getContentResolver().query(SettingsProvider.URI, null, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int si = c.getColumnIndex(SWIPE), ri = c.getColumnIndex(AUTO_READ);
+                s = si >= 0 && c.getInt(si) != 0;
+                r = ri >= 0 && c.getInt(ri) != 0;
+            }
+        } catch (RuntimeException ignored) {}
+        swipe = s;
+        if (!swipe) { tracking = false; navigating = false; navTicket++; }
+        if (autoRead != r) resetRead();
+        autoRead = r;
+        handler.removeCallbacks(poll);
+        watching = autoRead;
+        if (watching) handler.post(poll);
+    }
+
+    /** 0 = pass through, 1 = cancel original gesture, 2 = consume remainder. */
+    int touch(Activity a, MotionEvent e) {
+        if (activity != a || !swipe) return 0;
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            consumed = tracking = false;
+            return 0;
+        }
+        if (consumed) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) consumed = false;
+            return 2;
+        }
+        if (action == MotionEvent.ACTION_POINTER_DOWN && e.getPointerCount() == 2 && !navigating) {
+            startX = (e.getX(0) + e.getX(1)) / 2;
+            startY = (e.getY(0) + e.getY(1)) / 2;
+            started = SystemClock.uptimeMillis();
+            tracking = !ImeWindowCompat.isImeVisible(a.getWindow().getDecorView());
+        } else if (action == MotionEvent.ACTION_MOVE && tracking && e.getPointerCount() == 2) {
+            float dx = (e.getX(0) + e.getX(1)) / 2 - startX;
+            float dy = (e.getY(0) + e.getY(1)) / 2 - startY;
+            float d = a.getResources().getDisplayMetrics().density;
+            if (SystemClock.uptimeMillis() - started > 900 || Math.abs(dy) > 65*d) tracking = false;
+            else if (Math.abs(dx) >= 105*d && Math.abs(dx) > 2*Math.abs(dy)) {
+                tracking = false; consumed = true;
+                final int direction = dx < 0 ? 1 : -1;
+                handler.post(() -> navigate(a, direction));
+                return 1;
+            }
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP
+                || action == MotionEvent.ACTION_CANCEL || e.getPointerCount() > 2) tracking = false;
+        return 0;
+    }
+
+    private boolean active(Activity a) {
+        return activity == a && a != null && !a.isFinishing() && !a.isDestroyed() && a.hasWindowFocus();
+    }
+
+    private void navigate(Activity a, int direction) {
+        if (!active(a) || !swipe || navigating) return;
+        try {
+            List<Node> nodes = snapshot(a);
+            if (hasDraftOrGeneration(nodes)) { notice(a, "Finish the response or save your draft first."); return; }
+            if (selectNeighbor(a, nodes, direction)) return;
+            Node menu = unique(nodes, "open sidebar", "open navigation menu", "open menu", "show sidebar", "toggle sidebar");
+            if (menu == null || !menu.click()) {
+                notice(a, "Chat navigation unavailable on this screen."); return;
+            }
+            navigating = true;
+            resetRead();
+            final long ticket = ++navTicket;
+            handler.postDelayed(() -> finishNavigation(a, direction, ticket, 0), 450);
+        } catch (RuntimeException e) { notice(a, "Chat navigation unavailable."); }
+    }
+
+    private void finishNavigation(Activity a, int direction, long ticket, int attempt) {
+        if (ticket != navTicket || !active(a) || !swipe) { navigating = false; return; }
+        try {
+            if (selectNeighbor(a, snapshot(a), direction)) { navigating = false; return; }
+            if (attempt < 2) {
+                handler.postDelayed(() -> finishNavigation(a, direction, ticket, attempt+1), 300);
+                return;
+            }
+        } catch (RuntimeException ignored) {}
+        navigating = false;
+        notice(a, "No verified adjacent chat in the visible history.");
+    }
+
+    private boolean selectNeighbor(Activity a, List<Node> nodes, int direction) {
+        Node selected = null;
+        for (Node n : nodes) {
+            if (n.selected && n.clickable && n.item && !n.label.isEmpty()) {
+                if (selected != null) return false;
+                selected = n;
+            }
+        }
+        if (selected == null) return false;
+        Node neighbor = null;
+        for (Node n : nodes) {
+            if (n.parent == selected.parent && n.provider == selected.provider
+                    && n.clickable && n.item && n.row == selected.row + direction
+                    && !n.label.isEmpty() && !n.selected) {
+                if (neighbor != null) return false;
+                neighbor = n;
+            }
+        }
+        if (neighbor == null || !neighbor.click()) return false;
+        resetRead();
+        a.getWindow().getDecorView().performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        return true;
+    }
+
+    private static boolean hasDraftOrGeneration(List<Node> nodes) {
+        for (Node n : nodes) if ((n.editable && !n.text.isEmpty()) || stop(n)) return true;
+        return false;
+    }
+
+    private final Runnable poll = new Runnable() {
+        @Override public void run() {
+            if (!watching || activity == null) return;
+            try { if (active(activity) && !navigating) inspectRead(snapshot(activity)); else resetRead(); }
+            catch (RuntimeException ignored) { resetRead(); }
+            if (watching) handler.postDelayed(this, 600);
+        }
+    };
+
+    private void resetRead() {
+        generating = false; finishedAt = 0; candidate = null; stableCount = 0;
+        previousRead.clear();
+    }
+
+    private void inspectRead(List<Node> nodes) {
+        boolean busy = false;
+        List<Node> reads = new ArrayList<>();
+        for (Node n : nodes) {
+            if (stop(n)) busy = true;
+            if (n.readAction != 0) reads.add(n);
+        }
+        if (busy) {
+            if (!generating) {
+                previousRead.clear();
+                for (Node n : reads) previousRead.add(n.key());
+            }
+            generating = true; finishedAt = 0; candidate = null; stableCount = 0;
+            return;
+        }
+        if (!generating) return;
+        if (finishedAt == 0) finishedAt = SystemClock.uptimeMillis();
+        if (SystemClock.uptimeMillis() - finishedAt > 6000) { resetRead(); return; }
+        Node next = null;
+        for (Node n : reads) if (!previousRead.contains(n.key())) {
+            if (next != null) return; // ambiguous: never read an arbitrary message
+            next = n;
+        }
+        if (next == null) { candidate = null; stableCount = 0; return; }
+        if (!next.key().equals(candidate)) { candidate = next.key(); stableCount = 1; return; }
+        if (++stableCount < 3) return;
+        resetRead();
+        next.perform(next.readAction);
+    }
+
+    private static boolean stop(Node n) {
+        return matches(n.label, "stop generating", "stop generation", "stop response", "stop streaming");
+    }
+
+    private static Node unique(List<Node> nodes, String... names) {
+        Node found = null;
+        for (Node n : nodes) if (n.clickable && matches(n.label, names)) {
+            if (found != null) return null;
+            found = n;
+        }
+        return found;
+    }
+
+    private static boolean matches(String value, String... names) {
+        for (String name : names) if (name.equals(value)) return true;
+        return false;
+    }
+
+    private static String text(CharSequence s) { return s == null ? "" : s.toString().trim(); }
+    private static void notice(Activity a, String s) {
+        Toast.makeText(a, s, Toast.LENGTH_SHORT).show();
+    }
+
+    private static final class Node {
+        final View view;
+        final AccessibilityNodeProvider provider;
+        final int id, parent, row, readAction;
+        final boolean item, selected, clickable, editable;
+        final String label, text;
+        Node(View view, AccessibilityNodeProvider p, int id, int parent, AccessibilityNodeInfo info) {
+            this.view = view; provider = p; this.id = id; this.parent = parent;
+            text = ConversationExtras.text(info.getText());
+            String desc = ConversationExtras.text(info.getContentDescription());
+            label = (desc.isEmpty() ? text : desc).toLowerCase(Locale.ROOT);
+            selected = info.isSelected(); clickable = info.isClickable() && info.isEnabled();
+            editable = info.isEditable();
+            AccessibilityNodeInfo.CollectionItemInfo ci = info.getCollectionItemInfo();
+            item = ci != null; row = ci == null ? -1 : ci.getRowIndex();
+            int action = clickable && matches(label, "read aloud", "read response aloud") ? AccessibilityNodeInfo.ACTION_CLICK : 0;
+            for (AccessibilityNodeInfo.AccessibilityAction ac : info.getActionList())
+                if (matches(ConversationExtras.text(ac.getLabel()).toLowerCase(Locale.ROOT), "read aloud", "read response aloud"))
+                    action = ac.getId();
+            readAction = info.isEnabled() ? action : 0;
+        }
+        String key() { return System.identityHashCode(view) + ":" + id + ":" + readAction; }
+        boolean click() { return perform(AccessibilityNodeInfo.ACTION_CLICK); }
+        boolean perform(int action) {
+            try {
+                if (provider != null) return provider.performAction(id, action, null);
+                return view.performAccessibilityAction(action, null);
+            } catch (RuntimeException ignored) { return false; }
+        }
+    }
+
+    private static List<Node> snapshot(Activity a) {
+        List<Node> out = new ArrayList<>();
+        walkView(a.getWindow().getDecorView(), out);
+        return out;
+    }
+
+    private static void walkView(View v, List<Node> out) {
+        if (!v.isShown() || out.size() >= 350) return;
+        AccessibilityNodeProvider p = v.getAccessibilityNodeProvider();
+        if (p != null) {
+            walkVirtual(v, p, View.NO_ID, Integer.MIN_VALUE, new HashSet<Integer>(), out, 0);
+            return;
+        }
+        AccessibilityNodeInfo info = v.createAccessibilityNodeInfo();
+        if (info != null) {
+            try { if (info.isVisibleToUser()) out.add(new Node(v, null, View.NO_ID, Integer.MIN_VALUE, info)); }
+            finally { info.recycle(); }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i=0; i<g.getChildCount() && out.size()<350; i++) walkView(g.getChildAt(i), out);
+        }
+    }
+
+    private static void walkVirtual(View v, AccessibilityNodeProvider p, int id, int parent,
+                                    Set<Integer> seen, List<Node> out, int depth) {
+        if (depth > 32 || seen.size() >= 350 || out.size() >= 350 || !seen.add(id)) return;
+        AccessibilityNodeInfo info = p.createAccessibilityNodeInfo(id);
+        if (info == null) return;
+        try {
+            if (info.isVisibleToUser()) out.add(new Node(v, p, id, parent, info));
+            for (int i=0; i<info.getChildCount(); i++) {
+                Integer child = virtualChild(info, i);
+                if (child != null && child != View.NO_ID && child != Integer.MAX_VALUE)
+                    walkVirtual(v, p, child, id, seen, out, depth+1);
+            }
+        } finally { info.recycle(); }
+    }
+
+    private static Integer virtualChild(AccessibilityNodeInfo info, int index) {
+        try {
+            if (!triedChildId) {
+                triedChildId = true;
+                childId = AccessibilityNodeInfo.class.getDeclaredMethod("getChildId", int.class);
+                childId.setAccessible(true);
+            }
+            if (childId != null) return (int)(((Long)childId.invoke(info, index)) >>> 32);
+        } catch (ReflectiveOperationException | RuntimeException ignored) { childId = null; }
+        return null;
+    }
+}

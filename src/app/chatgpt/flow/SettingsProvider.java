@@ -59,7 +59,8 @@ public final class SettingsProvider extends ContentProvider {
                 "glass_enabled", "glass_blur", "glass_tint", "footer_frosted", "liquid_glass",
                 ComposerOptics.TRANSPARENCY_KEY, ComposerOptics.REFRACTION_KEY,
                 ComposerOptics.DISPERSION_KEY, ComposerOptics.HIGHLIGHT_KEY,
-                FlowModule.HIGH_REFRESH_KEY, GravityTilt.PREF_KEY, FlowModule.PERFORMANCE_MODE_KEY
+                FlowModule.HIGH_REFRESH_KEY, GravityTilt.PREF_KEY, FlowModule.PERFORMANCE_MODE_KEY,
+                ConversationExtras.SWIPE, ConversationExtras.AUTO_READ
         });
         c.addRow(new Object[]{
                 p.getBoolean("enabled", true) ? 1 : 0,
@@ -77,7 +78,9 @@ public final class SettingsProvider extends ContentProvider {
                 Palette.clamp(p.getInt(ComposerOptics.HIGHLIGHT_KEY, ComposerOptics.DEFAULT_HIGHLIGHT), 0, 100),
                 p.getBoolean(FlowModule.HIGH_REFRESH_KEY, false) ? 1 : 0,
                 p.getBoolean(GravityTilt.PREF_KEY, false) ? 1 : 0,
-                p.getBoolean(FlowModule.PERFORMANCE_MODE_KEY, true) ? 1 : 0
+                p.getBoolean(FlowModule.PERFORMANCE_MODE_KEY, true) ? 1 : 0,
+                p.getBoolean(ConversationExtras.SWIPE, false) ? 1 : 0,
+                p.getBoolean(ConversationExtras.AUTO_READ, false) ? 1 : 0
         });
         c.setNotificationUri(context.getContentResolver(), URI);
         return c;

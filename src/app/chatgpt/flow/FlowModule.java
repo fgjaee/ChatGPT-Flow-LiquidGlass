@@ -32,6 +32,7 @@ public final class FlowModule extends XposedModule {
     private static final String TAG = "ChatGPTFlow";
     private static final String CHAT_TAG = "ConversationScreenContentScaffold";
     private final AtomicBoolean installed = new AtomicBoolean();
+    private final ConversationExtras conversationExtras = new ConversationExtras();
     private final java.util.Set<String> errorsLogged = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final List<Node> nodes = new ArrayList<>();
@@ -84,6 +85,7 @@ public final class FlowModule extends XposedModule {
 
     @Override public void onPackageReady(XposedModuleInterface.PackageReadyParam param) {
         if (!"com.openai.chatgpt".equals(param.getPackageName()) || !installed.compareAndSet(false, true)) return;
+        installConversationExtras();
         try {
             ClassLoader loader = param.getClassLoader();
             symbols = ComposeSymbols.select(loader);
@@ -157,6 +159,39 @@ public final class FlowModule extends XposedModule {
         } catch (Throwable error) {
             log(6, TAG, "Unsupported ChatGPT build or missing Compose adapter", error);
         }
+    }
+
+    private void installConversationExtras() {
+        try {
+            hook(Activity.class.getDeclaredMethod("onResume")).intercept(chain -> {
+                Object result = chain.proceed();
+                if (isMainActivity(chain.getThisObject())) conversationExtras.resume((Activity)chain.getThisObject());
+                return result;
+            });
+            hook(Activity.class.getDeclaredMethod("onPause")).intercept(chain -> {
+                if (isMainActivity(chain.getThisObject())) conversationExtras.pause();
+                return chain.proceed();
+            });
+            hook(Activity.class.getDeclaredMethod("onDestroy")).intercept(chain -> {
+                if (isMainActivity(chain.getThisObject())) conversationExtras.pause();
+                return chain.proceed();
+            });
+            hook(Activity.class.getMethod("dispatchTouchEvent", MotionEvent.class)).intercept(chain -> {
+                if (isMainActivity(chain.getThisObject())) {
+                    MotionEvent event = (MotionEvent)chain.getArg(0);
+                    int result = conversationExtras.touch((Activity)chain.getThisObject(), event);
+                    if (result == 1) {
+                        MotionEvent cancel = MotionEvent.obtain(event);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        try { chain.proceed(new Object[]{cancel}); }
+                        finally { cancel.recycle(); }
+                        return Boolean.TRUE;
+                    }
+                    if (result == 2) return Boolean.TRUE;
+                }
+                return chain.proceed();
+            });
+        } catch (Throwable error) { logOnce("Optional conversation extras unavailable", error); }
     }
 
     private void installGlassTouch() {
