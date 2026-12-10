@@ -9,3 +9,7 @@ Upstream: https://github.com/dx101625/ChatGPT-Flow-LiquidGlass (MIT). Preserve u
 ## Experimental conversation extras (en2)
 
 Both default off under Appearance. Two-finger horizontal swipe uses the native sidebar and only selects an adjacent row when collection metadata explicitly identifies the selected chat and its neighbor. Auto read uses an observed stop-generation control followed by one newly available native Read aloud action stable across polls. Existing messages are not intentionally played. No conversation content is stored or transmitted. These adapters are independent of visual settings and Compose symbol allowlisting; accessibility metadata and hidden virtual-child lookup may be unavailable on some versions. They have not been device-tested. If a swipe cannot locate a row, it may leave the sidebar open. No claims of preserved scroll positions or drafts beyond refusing a detected draft.
+
+## en3 settings connection repair
+
+Provider is no longer exported; the module app explicitly grants ChatGPT read access only to /config when opened or before Restart ChatGPT. This uses Android URI grants, which also confer provider package visibility. Open module settings once after installation and after reboot if necessary. Distinct control IDs and non-content connection diagnostics added. Visual Compose mapping for 2634214 is still unavailable. Device validation required.

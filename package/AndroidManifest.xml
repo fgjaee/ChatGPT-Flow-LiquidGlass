@@ -6,6 +6,8 @@
         <activity android:name="app.chatgpt.flow.MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
-        <provider android:name="app.chatgpt.flow.SettingsProvider" android:authorities="io.github.dx101625.chatgptflow.liquidglass.settings" android:exported="true" android:grantUriPermissions="false" />
+        <provider android:name="app.chatgpt.flow.SettingsProvider" android:authorities="io.github.dx101625.chatgptflow.liquidglass.settings" android:exported="false" android:grantUriPermissions="false">
+            <grant-uri-permission android:path="/config" />
+        </provider>
     </application>
 </manifest>

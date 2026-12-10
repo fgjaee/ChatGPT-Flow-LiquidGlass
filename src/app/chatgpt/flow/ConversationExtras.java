@@ -37,6 +37,7 @@ final class ConversationExtras {
     private String candidate;
     private int stableCount;
     private ContentObserver observer;
+    private String lastSettingsReport;
     private static Method childId;
     private static boolean triedChildId;
 
@@ -67,14 +68,21 @@ final class ConversationExtras {
 
     private void refresh() {
         if (activity == null) return;
-        boolean s = false, r = false;
+        boolean s = false, r = false, connected = false;
         try (Cursor c = activity.getContentResolver().query(SettingsProvider.URI, null, null, null, null)) {
             if (c != null && c.moveToFirst()) {
                 int si = c.getColumnIndex(SWIPE), ri = c.getColumnIndex(AUTO_READ);
                 s = si >= 0 && c.getInt(si) != 0;
                 r = ri >= 0 && c.getInt(ri) != 0;
+                connected = si >= 0 && ri >= 0;
             }
         } catch (RuntimeException ignored) {}
+        String report = connected ? "Settings connected; swipe=" + s + "; autoRead=" + r
+                : "Settings unavailable; open the module settings app, then restart ChatGPT";
+        if (!report.equals(lastSettingsReport)) {
+            android.util.Log.i("ConversationExtras", report);
+            lastSettingsReport = report;
+        }
         swipe = s;
         if (!swipe) { tracking = false; navigating = false; navTicket++; }
         if (autoRead != r) resetRead();

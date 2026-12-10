@@ -48,14 +48,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Module settings, diagnostics, floating Liquid Glass bottom bar, and interactive optical sandbox. */
 public final class MainActivity extends Activity {
     private static final long TAB_DURATION = 320;
-    private static final String VERSION = "1.0.33-lg.3.en2";
+    private static final String VERSION = "1.0.33-lg.3.en3";
     private static final AtomicBoolean RESTARTING = new AtomicBoolean();
     private static final List<String> CONTROL_IDS = Arrays.asList(
             "enabled", "speed", "strength", "glass_enabled", "glass_blur", "glass_tint",
             "footer_frosted", "ime_compat", SettingsProvider.LIQUID_GLASS_PREF,
             ComposerOptics.TRANSPARENCY_KEY, ComposerOptics.REFRACTION_KEY,
             ComposerOptics.DISPERSION_KEY, ComposerOptics.HIGHLIGHT_KEY,
-            FlowModule.PERFORMANCE_MODE_KEY, FlowModule.HIGH_REFRESH_KEY, GravityTilt.PREF_KEY
+            FlowModule.PERFORMANCE_MODE_KEY, FlowModule.HIGH_REFRESH_KEY, GravityTilt.PREF_KEY,
+            ConversationExtras.SWIPE, ConversationExtras.AUTO_READ
     );
     private static WeakReference<MainActivity> activeSettings = new WeakReference<>(null);
 
@@ -437,6 +438,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         activeSettings = new WeakReference<>(this);
+        grantChatSettingsAccess();
         syncPreviewSensor();
         updateRestartButton();
         refreshDiagnostics();
@@ -1321,7 +1323,19 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /** Grant access only to the read-only configuration URI, not the entire provider. */
+    private void grantChatSettingsAccess() {
+        try {
+            grantUriPermission(ChatGptRestart.PACKAGE, SettingsProvider.URI,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+            android.util.Log.i("ChatGPTFlow", "Settings URI read grant issued to ChatGPT");
+        } catch (RuntimeException error) {
+            android.util.Log.w("ChatGPTFlow", "Could not grant ChatGPT settings URI access", error);
+        }
+    }
+
     private void restartChatGPT() {
+        grantChatSettingsAccess();
         Intent intent = getPackageManager().getLaunchIntentForPackage(ChatGptRestart.PACKAGE);
         if (intent == null) {
             Toast.makeText(this, "ChatGPT not found for the current Android user", Toast.LENGTH_LONG).show();
