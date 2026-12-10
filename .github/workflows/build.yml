@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, liquid-glass]
   push:
-    branches: [main, liquid-glass]
+    branches: [main, liquid-glass, conversation-extras]
   workflow_dispatch:
 
 permissions:
