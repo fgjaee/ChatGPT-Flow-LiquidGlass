@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,7 +22,16 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Ensure Android API 36
-        run: sdkmanager 'platforms;android-36'
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          if [[ ! -f "$sdk/platforms/android-36/android.jar" ]]; then
+            manager=$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
+            test -n "$manager"
+            "$manager" --sdk_root="$sdk" 'platforms;android-36'
+          fi
+          test -f "$sdk/platforms/android-36/android.jar"
       - name: Build and test debug APK
         run: python3 build.py --debug
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -34,7 +43,7 @@ jobs:
   release:
     if: github.ref == 'refs/heads/main'
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     concurrency:
       group: chatgpt-flow-release
       cancel-in-progress: false
