@@ -1,0 +1,36 @@
+name: Build Enhanced APK (en2)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [liquid-glass]
+    paths:
+      - '.github/workflows/build-enhanced.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-enhanced:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout enhanced source
+        uses: actions/checkout@v4
+        with:
+          ref: conversation-extras
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK platform
+        run: sdkmanager 'platforms;android-36'
+      - name: Compile and test APK
+        run: python3 build.py --debug
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChatGPT-Flow-Enhanced-en2
+          path: dist/*/ChatGPT-Flow-*-debug.apk
+          if-no-files-found: error
