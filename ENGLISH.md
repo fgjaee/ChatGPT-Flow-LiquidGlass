@@ -21,3 +21,7 @@ Fix restart ordering: renew the scoped URI grant only after force-stop completes
 ## en5
 
 Conversation toggle settings now use libxposed native remote preferences (service/interface 102.0.1). Only two booleans and an initialization marker are mirrored; the existing URI mechanism is a fallback. Open the module to sync after update. Native service availability, gesture and native read actions still require device verification. Visual mapping is unchanged. libxposed service/interface are Apache-2.0 (see docs/licenses/Apache-2.0.txt; https://github.com/libxposed/service).
+
+## en6
+
+Diagnostic build only: logs bounded UI tree counts, whitelisted control descriptions/action labels and bounds, and sidebar action result. No chat messages, titles, draft text or arbitrary labels logged. Existing navigation and playback matching policies are unchanged pending real device evidence. Native remote settings preserved.

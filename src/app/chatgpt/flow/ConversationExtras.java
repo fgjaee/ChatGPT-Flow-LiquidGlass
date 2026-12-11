@@ -44,6 +44,8 @@ final class ConversationExtras {
 
     void setRemoteSource(java.util.function.Supplier<android.content.SharedPreferences> source) { remoteSource = source; }
     private String lastSettingsReport;
+    private String lastTreeReport;
+    private long lastTreeLog;
     private static Method childId;
     private static boolean triedChildId;
 
@@ -165,24 +167,26 @@ final class ConversationExtras {
     private void navigate(Activity a, int direction) {
         if (!active(a) || !swipe || navigating) return;
         try {
-            List<Node> nodes = snapshot(a);
+            List<Node> nodes = snapshot(a, "swipe");
             if (hasDraftOrGeneration(nodes)) { notice(a, "Finish the response or save your draft first."); return; }
             if (selectNeighbor(a, nodes, direction)) return;
             Node menu = unique(nodes, "open sidebar", "open navigation menu", "open menu", "show sidebar", "toggle sidebar");
-            if (menu == null || !menu.click()) {
+            boolean clicked = menu != null && menu.click();
+            android.util.Log.i("ConversationExtras", "Sidebar lookup: found=" + (menu != null) + "; actionAccepted=" + clicked);
+            if (!clicked) {
                 notice(a, "Chat navigation unavailable on this screen."); return;
             }
             navigating = true;
             resetRead();
             final long ticket = ++navTicket;
             handler.postDelayed(() -> finishNavigation(a, direction, ticket, 0), 450);
-        } catch (RuntimeException e) { notice(a, "Chat navigation unavailable."); }
+        } catch (RuntimeException e) { android.util.Log.w("ConversationExtras", "Navigation snapshot/action failed", e); notice(a, "Chat navigation unavailable."); }
     }
 
     private void finishNavigation(Activity a, int direction, long ticket, int attempt) {
         if (ticket != navTicket || !active(a) || !swipe) { navigating = false; return; }
         try {
-            if (selectNeighbor(a, snapshot(a), direction)) { navigating = false; return; }
+            if (selectNeighbor(a, snapshot(a, "sidebar"), direction)) { navigating = false; return; }
             if (attempt < 2) {
                 handler.postDelayed(() -> finishNavigation(a, direction, ticket, attempt+1), 300);
                 return;
@@ -225,8 +229,8 @@ final class ConversationExtras {
     private final Runnable poll = new Runnable() {
         @Override public void run() {
             if (!watching || activity == null) return;
-            try { if (active(activity) && !navigating) inspectRead(snapshot(activity)); else resetRead(); }
-            catch (RuntimeException ignored) { resetRead(); }
+            try { if (active(activity) && !navigating) inspectRead(snapshot(activity, "poll")); else resetRead(); }
+            catch (RuntimeException error) { android.util.Log.w("ConversationExtras", "Playback inspection failed: " + error.getClass().getSimpleName()); resetRead(); }
             if (watching) handler.postDelayed(this, 600);
         }
     };
@@ -295,12 +299,21 @@ final class ConversationExtras {
         final AccessibilityNodeProvider provider;
         final int id, parent, row, readAction;
         final boolean item, selected, clickable, editable;
-        final String label, text;
+        final String label, text, control, actions;
+        final Rect bounds = new Rect();
         Node(View view, AccessibilityNodeProvider p, int id, int parent, AccessibilityNodeInfo info) {
             this.view = view; provider = p; this.id = id; this.parent = parent;
             text = ConversationExtras.text(info.getText());
             String desc = ConversationExtras.text(info.getContentDescription());
             label = (desc.isEmpty() ? text : desc).toLowerCase(Locale.ROOT);
+            info.getBoundsInScreen(bounds);
+            control = safeControl(desc);
+            StringBuilder actionNames = new StringBuilder();
+            for (AccessibilityNodeInfo.AccessibilityAction ac : info.getActionList()) {
+                String safe = safeControl(ConversationExtras.text(ac.getLabel()));
+                if (!safe.isEmpty()) actionNames.append(ac.getId()).append(":").append(safe).append(",");
+            }
+            actions = actionNames.toString();
             selected = info.isSelected(); clickable = info.isClickable() && info.isEnabled();
             editable = info.isEditable();
             AccessibilityNodeInfo.CollectionItemInfo ci = info.getCollectionItemInfo();
@@ -321,17 +334,57 @@ final class ConversationExtras {
         }
     }
 
-    private static List<Node> snapshot(Activity a) {
+    // Only fixed UI-control vocabulary is logged. No chat titles, message text, or drafts.
+    private static String safeControl(String raw) {
+        String v = raw.toLowerCase(Locale.ROOT).trim();
+        if (v.length() > 64) return "";
+        if (v.matches("(open|close|show|hide|toggle|expand|collapse) (the )?(sidebar|menu|navigation menu|drawer|chat history|history)")
+                || v.matches("(sidebar|menu|navigation|navigation menu|drawer|chat history|history|new chat|search chats|search|more|more options|options|read aloud|read response aloud|stop|stop generating|stop generation|stop response|stop streaming|stop responding|send|send message|copy|copy response|good response|bad response|thumbs up|thumbs down|regenerate|retry|voice mode|start voice mode|microphone|dictate|chatgpt|back|play|pause|stop reading|stop reading aloud)")) return v;
+        return "";
+    }
+
+    private static final class Scan {
+        int views, providers, virtual, visibleVirtual, children, resolved, nullNodes, hiddenNodes, clickable, rows, selected, stops, reads;
+        final StringBuilder controls = new StringBuilder();
+    }
+
+    private List<Node> snapshot(Activity a, String reason) {
         List<Node> out = new ArrayList<>();
-        walkView(a.getWindow().getDecorView(), out);
+        Scan scan = new Scan();
+        walkView(a.getWindow().getDecorView(), out, scan);
+        for (Node n : out) {
+            if (n.clickable) scan.clickable++;
+            if (n.item) scan.rows++;
+            if (n.selected) scan.selected++;
+            if (stop(n)) scan.stops++;
+            if (n.readAction != 0) scan.reads++;
+            if ((!n.control.isEmpty() || !n.actions.isEmpty()) && scan.controls.length() < 1300) {
+                scan.controls.append(n.id).append("@").append(n.bounds.toShortString())
+                    .append(" ").append(n.control).append(" click=").append(n.clickable)
+                    .append(" actions=").append(n.actions).append("; ");
+            }
+        }
+        String report = "views=" + scan.views + " providers=" + scan.providers + " virtual=" + scan.virtual
+                + " visibleVirtual=" + scan.visibleVirtual + " children=" + scan.children + " resolved=" + scan.resolved
+                + " nullNodes=" + scan.nullNodes + " hiddenNodes=" + scan.hiddenNodes + " nodes=" + out.size()
+                + " clickable=" + scan.clickable + " rows=" + scan.rows + " selected=" + scan.selected
+                + " stop=" + scan.stops + " read=" + scan.reads;
+        long now = SystemClock.uptimeMillis();
+        if (!"poll".equals(reason) || (!report.equals(lastTreeReport) && now-lastTreeLog >= 3000)) {
+            android.util.Log.i("ConversationExtras", "UI " + reason + ": " + report);
+            if (scan.controls.length() > 0) android.util.Log.i("ConversationExtras", "Controls: " + scan.controls);
+            lastTreeReport = report; lastTreeLog = now;
+        }
         return out;
     }
 
-    private static void walkView(View v, List<Node> out) {
-        if (!v.isShown() || out.size() >= 350) return;
+    private static void walkView(View v, List<Node> out, Scan scan) {
+        if (!v.isShown() || out.size() >= 350 || scan.views >= 500) return;
+        scan.views++;
         AccessibilityNodeProvider p = v.getAccessibilityNodeProvider();
         if (p != null) {
-            walkVirtual(v, p, View.NO_ID, Integer.MIN_VALUE, new HashSet<Integer>(), out, 0);
+            scan.providers++;
+            walkVirtual(v, p, View.NO_ID, Integer.MIN_VALUE, new HashSet<Integer>(), out, 0, scan);
             return;
         }
         AccessibilityNodeInfo info = v.createAccessibilityNodeInfo();
@@ -341,21 +394,26 @@ final class ConversationExtras {
         }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
-            for (int i=0; i<g.getChildCount() && out.size()<350; i++) walkView(g.getChildAt(i), out);
+            for (int i=0; i<g.getChildCount() && out.size()<350; i++) walkView(g.getChildAt(i), out, scan);
         }
     }
 
     private static void walkVirtual(View v, AccessibilityNodeProvider p, int id, int parent,
-                                    Set<Integer> seen, List<Node> out, int depth) {
+                                    Set<Integer> seen, List<Node> out, int depth, Scan scan) {
         if (depth > 32 || seen.size() >= 350 || out.size() >= 350 || !seen.add(id)) return;
         AccessibilityNodeInfo info = p.createAccessibilityNodeInfo(id);
-        if (info == null) return;
+        if (info == null) { scan.nullNodes++; return; }
+        scan.virtual++;
         try {
-            if (info.isVisibleToUser()) out.add(new Node(v, p, id, parent, info));
+            if (info.isVisibleToUser()) { scan.visibleVirtual++; out.add(new Node(v, p, id, parent, info)); }
+            else scan.hiddenNodes++;
+            scan.children += info.getChildCount();
             for (int i=0; i<info.getChildCount(); i++) {
                 Integer child = virtualChild(info, i);
-                if (child != null && child != View.NO_ID && child != Integer.MAX_VALUE)
-                    walkVirtual(v, p, child, id, seen, out, depth+1);
+                if (child != null && child != View.NO_ID && child != Integer.MAX_VALUE) {
+                    scan.resolved++;
+                    walkVirtual(v, p, child, id, seen, out, depth+1, scan);
+                }
             }
         } finally { info.recycle(); }
     }
