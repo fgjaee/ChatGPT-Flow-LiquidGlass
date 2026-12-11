@@ -30,6 +30,8 @@ final class ConversationExtras {
     private Activity activity;
     private boolean swipe, autoRead, watching, tracking, consumed, navigating;
     private float startX, startY;
+    private int pendingDirection;
+    private boolean synthesizing;
     private long started, navTicket;
     private final Set<String> previousRead = new HashSet<>();
     private boolean generating;
@@ -76,6 +78,7 @@ final class ConversationExtras {
         observer = null;
         swipe = autoRead = watching = tracking = consumed = navigating = false;
         navTicket++;
+        pendingDirection = 0;
         resetRead();
     }
 
@@ -128,14 +131,21 @@ final class ConversationExtras {
 
     /** 0 = pass through, 1 = cancel original gesture, 2 = consume remainder. */
     int touch(Activity a, MotionEvent e) {
-        if (activity != a || !swipe) return 0;
+        if (activity != a || !swipe || synthesizing) return 0;
         int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             consumed = tracking = false;
+            pendingDirection = 0;
             return 0;
         }
         if (consumed) {
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) consumed = false;
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                consumed = false;
+                final int direction = pendingDirection;
+                pendingDirection = 0;
+                if (action == MotionEvent.ACTION_UP && direction != 0)
+                    handler.post(() -> navigate(a, direction));
+            }
             return 2;
         }
         if (action == MotionEvent.ACTION_POINTER_DOWN && e.getPointerCount() == 2 && !navigating) {
@@ -152,7 +162,7 @@ final class ConversationExtras {
                 tracking = false; consumed = true;
                 final int direction = dx < 0 ? 1 : -1;
                 android.util.Log.i("ConversationExtras", "Two-finger swipe recognized: " + direction);
-                handler.post(() -> navigate(a, direction));
+                pendingDirection = direction;
                 return 1;
             }
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP
@@ -170,8 +180,8 @@ final class ConversationExtras {
             List<Node> nodes = snapshot(a, "swipe");
             if (hasDraftOrGeneration(nodes)) { notice(a, "Finish the response or save your draft first."); return; }
             if (selectNeighbor(a, nodes, direction)) return;
-            Node menu = unique(nodes, "open sidebar", "open navigation menu", "open menu", "show sidebar", "toggle sidebar");
-            boolean clicked = menu != null && menu.click();
+            Node menu = menuControl(nodes);
+            boolean clicked = menu != null && activateMenu(a, nodes, menu);
             android.util.Log.i("ConversationExtras", "Sidebar lookup: found=" + (menu != null) + "; actionAccepted=" + clicked);
             if (!clicked) {
                 notice(a, "Chat navigation unavailable on this screen."); return;
@@ -186,7 +196,8 @@ final class ConversationExtras {
     private void finishNavigation(Activity a, int direction, long ticket, int attempt) {
         if (ticket != navTicket || !active(a) || !swipe) { navigating = false; return; }
         try {
-            if (selectNeighbor(a, snapshot(a, "sidebar"), direction)) { navigating = false; return; }
+            List<Node> nodes = snapshot(a, "sidebar");
+            if (selectNeighbor(a, nodes, direction)) { navigating = false; return; }
             if (attempt < 2) {
                 handler.postDelayed(() -> finishNavigation(a, direction, ticket, attempt+1), 300);
                 return;
@@ -194,6 +205,62 @@ final class ConversationExtras {
         } catch (RuntimeException ignored) {}
         navigating = false;
         notice(a, "No verified adjacent chat in the visible history.");
+    }
+
+    private Node menuControl(List<Node> nodes) {
+        Node found = null;
+        for (Node n : nodes) {
+            // The label is a content description, not arbitrary conversation text.
+            if (!n.enabled || !matches(n.control, "navigation menu", "open sidebar",
+                    "open navigation menu", "open menu", "show sidebar", "toggle sidebar")) continue;
+            if (found != null) return null;
+            found = n;
+        }
+        return found;
+    }
+
+    private boolean activateMenu(Activity a, List<Node> nodes, Node menu) {
+        if (!active(a) || menu.bounds.isEmpty()) return false;
+        Node target = menu;
+        // Compose icon semantics often live below the actual clickable button.
+        for (int depth = 0; depth < 5 && target != null; depth++) {
+            if (target.clickable && target.click()) {
+                android.util.Log.i("ConversationExtras", "Sidebar opened via semantic click depth=" + depth);
+                return true;
+            }
+            Node parent = null;
+            for (Node n : nodes) if (n.view == target.view && n.provider == target.provider
+                    && n.id == target.parent && n.id != target.id) { parent = n; break; }
+            if (parent == null || !parent.bounds.contains(menu.bounds)
+                    || parent.bounds.width() > menu.bounds.width()*3L
+                    || parent.bounds.height() > menu.bounds.height()*3L) break;
+            target = parent;
+        }
+        // Only tap the uniquely identified, enabled navigation icon, never a guessed coordinate.
+        View decor = a.getWindow().getDecorView();
+        int[] origin = new int[2];
+        decor.getLocationOnScreen(origin);
+        float x = menu.bounds.exactCenterX() - origin[0];
+        float y = menu.bounds.exactCenterY() - origin[1];
+        float density = a.getResources().getDisplayMetrics().density;
+        if (x < 0 || y < 0 || x >= decor.getWidth() || y >= decor.getHeight()
+                || x > decor.getWidth()*0.35f || y > Math.max(160*density, decor.getHeight()*0.2f)
+                || menu.bounds.width() > 120*density || menu.bounds.height() > 120*density) return false;
+        long time = SystemClock.uptimeMillis();
+        MotionEvent down = MotionEvent.obtain(time, time, MotionEvent.ACTION_DOWN, x, y, 0);
+        MotionEvent up = MotionEvent.obtain(time, time+1, MotionEvent.ACTION_UP, x, y, 0);
+        down.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+        up.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+        synthesizing = true;
+        try {
+            boolean accepted = a.dispatchTouchEvent(down);
+            accepted = a.dispatchTouchEvent(up) || accepted;
+            android.util.Log.i("ConversationExtras", "Sidebar labeled-icon tap dispatched=" + accepted);
+            return accepted;
+        } finally {
+            synthesizing = false;
+            down.recycle(); up.recycle();
+        }
     }
 
     private boolean selectNeighbor(Activity a, List<Node> nodes, int direction) {
@@ -298,7 +365,7 @@ final class ConversationExtras {
         final View view;
         final AccessibilityNodeProvider provider;
         final int id, parent, row, readAction;
-        final boolean item, selected, clickable, editable;
+        final boolean item, selected, clickable, editable, enabled;
         final String label, text, control, actions;
         final Rect bounds = new Rect();
         Node(View view, AccessibilityNodeProvider p, int id, int parent, AccessibilityNodeInfo info) {
@@ -314,7 +381,8 @@ final class ConversationExtras {
                 if (!safe.isEmpty()) actionNames.append(ac.getId()).append(":").append(safe).append(",");
             }
             actions = actionNames.toString();
-            selected = info.isSelected(); clickable = info.isClickable() && info.isEnabled();
+            enabled = info.isEnabled();
+            selected = info.isSelected(); clickable = info.isClickable() && enabled;
             editable = info.isEditable();
             AccessibilityNodeInfo.CollectionItemInfo ci = info.getCollectionItemInfo();
             item = ci != null; row = ci == null ? -1 : ci.getRowIndex();
@@ -346,6 +414,7 @@ final class ConversationExtras {
     private static final class Scan {
         int views, providers, virtual, visibleVirtual, children, resolved, nullNodes, hiddenNodes, clickable, rows, selected, stops, reads;
         final StringBuilder controls = new StringBuilder();
+        final StringBuilder structure = new StringBuilder();
     }
 
     private List<Node> snapshot(Activity a, String reason) {
@@ -354,6 +423,13 @@ final class ConversationExtras {
         walkView(a.getWindow().getDecorView(), out, scan);
         for (Node n : out) {
             if (n.clickable) scan.clickable++;
+            if (!"poll".equals(reason) && (n.item || n.selected || n.clickable || !n.control.isEmpty()) && scan.structure.length() < 2200) {
+                scan.structure.append("id=").append(n.id).append(" parent=").append(n.parent)
+                    .append(" row=").append(n.row).append(" selected=").append(n.selected)
+                    .append(" click=").append(n.clickable).append(" enabled=").append(n.enabled)
+                    .append(" bounds=").append(n.bounds.toShortString()).append(" textPresent=")
+                    .append(!n.text.isEmpty()).append("; ");
+            }
             if (n.item) scan.rows++;
             if (n.selected) scan.selected++;
             if (stop(n)) scan.stops++;
@@ -373,6 +449,7 @@ final class ConversationExtras {
         if (!"poll".equals(reason) || (!report.equals(lastTreeReport) && now-lastTreeLog >= 3000)) {
             android.util.Log.i("ConversationExtras", "UI " + reason + ": " + report);
             if (scan.controls.length() > 0) android.util.Log.i("ConversationExtras", "Controls: " + scan.controls);
+            if (scan.structure.length() > 0) android.util.Log.i("ConversationExtras", "Structure: " + scan.structure);
             lastTreeReport = report; lastTreeLog = now;
         }
         return out;

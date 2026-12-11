@@ -25,3 +25,7 @@ Conversation toggle settings now use libxposed native remote preferences (servic
 ## en6
 
 Diagnostic build only: logs bounded UI tree counts, whitelisted control descriptions/action labels and bounds, and sidebar action result. No chat messages, titles, draft text or arbitrary labels logged. Existing navigation and playback matching policies are unchanged pending real device evidence. Native remote settings preserved.
+
+## en7
+
+Fix observed navigation menu label mismatch on build 2634214. Wait for both fingers to lift before navigating; resolve a small clickable ancestor or tap the actual bounds of the uniquely labeled navigation icon. Log structural sidebar row evidence without titles or messages. Adjacent row matching and auto-read remain unverified and unchanged; no visual mapping or settings changes.
