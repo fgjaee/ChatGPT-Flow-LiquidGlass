@@ -29,3 +29,7 @@ Diagnostic build only: logs bounded UI tree counts, whitelisted control descript
 ## en7
 
 Fix observed navigation menu label mismatch on build 2634214. Wait for both fingers to lift before navigating; resolve a small clickable ancestor or tap the actual bounds of the uniquely labeled navigation icon. Log structural sidebar row evidence without titles or messages. Adjacent row matching and auto-read remain unverified and unchanged; no visual mapping or settings changes.
+
+## en8 — ChatGPT 1.2026.342 (2634214)
+
+Ported the exact upstream base mapping from NorthWolf8192/ChatGPT-Flow PR #31, commit 884538255644c082ef5dc91ec001e2c788efbb42 (MIT). Added 342 IME scrim signature. Retained Liquid Glass renderer, background, opt-in gesture/read features, and build allowlist. Fork-specific unmapped legacy composer fade and shadow backend hooks are omitted on 342; optional surface, path, gradient and popup adapters are isolated and report results. Device verification of actual rendering remains required. Appearance settings now mirror an explicit allowlist into native Xposed remote preferences; existing URI fallback remains. No claim of full visual equivalence to 335 until device testing. en7 navigation fix included.

@@ -7,7 +7,7 @@ import io.github.libxposed.service.XposedServiceHelper;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 
-/** Mirror only the two opt-in conversation flags into framework-owned preferences. */
+/** Mirror allowlisted conversation and appearance settings into framework-owned preferences. */
 final class RemoteSettingsBridge {
     private static final String TAG = "ChatGPTFlow";
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
@@ -15,7 +15,7 @@ final class RemoteSettingsBridge {
     private static volatile XposedService service;
     private static boolean registered;
     private static final SharedPreferences.OnSharedPreferenceChangeListener CHANGE = (p,k) -> {
-        if (k == null || ConversationExtras.SWIPE.equals(k) || ConversationExtras.AUTO_READ.equals(k)) sync();
+        sync();
     };
 
     static synchronized void start(SharedPreferences prefs) {
@@ -59,6 +59,25 @@ final class RemoteSettingsBridge {
                     .putBoolean(ConversationExtras.AUTO_READ, read)
                     .putBoolean("initialized", true).commit();
                 Log.i(TAG, "Native settings sync=" + ok + "; swipe=" + swipe + "; autoRead=" + read);
+                SharedPreferences.Editor visual = s.getRemotePreferences("visual_appearance").edit();
+                visual.putBoolean("enabled",p.getBoolean("enabled",true))
+                    .putBoolean("ime_compat",p.getBoolean("ime_compat",false))
+                    .putBoolean("glass_enabled",p.getBoolean("glass_enabled",true))
+                    .putBoolean(SettingsProvider.LIQUID_GLASS_PREF,SettingsProvider.liquidGlassEnabled(p))
+                    .putBoolean("footer_frosted",p.getBoolean("footer_frosted",true))
+                    .putBoolean(FlowModule.HIGH_REFRESH_KEY,p.getBoolean(FlowModule.HIGH_REFRESH_KEY,false))
+                    .putBoolean(FlowModule.PERFORMANCE_MODE_KEY,p.getBoolean(FlowModule.PERFORMANCE_MODE_KEY,true))
+                    .putBoolean(GravityTilt.PREF_KEY,p.getBoolean(GravityTilt.PREF_KEY,false))
+                    .putInt("speed",p.getInt("speed",55))
+                    .putInt("strength",p.getInt("strength",70))
+                    .putInt("glass_blur",p.getInt("glass_blur",22))
+                    .putInt("glass_tint",p.getInt("glass_tint",38))
+                    .putInt(ComposerOptics.TRANSPARENCY_KEY,p.getInt(ComposerOptics.TRANSPARENCY_KEY,ComposerOptics.DEFAULT_TRANSPARENCY))
+                    .putInt(ComposerOptics.REFRACTION_KEY,p.getInt(ComposerOptics.REFRACTION_KEY,ComposerOptics.DEFAULT_REFRACTION))
+                    .putInt(ComposerOptics.DISPERSION_KEY,p.getInt(ComposerOptics.DISPERSION_KEY,ComposerOptics.DEFAULT_DISPERSION))
+                    .putInt(ComposerOptics.HIGHLIGHT_KEY,p.getInt(ComposerOptics.HIGHLIGHT_KEY,ComposerOptics.DEFAULT_HIGHLIGHT))
+                    .putBoolean("initialized",true);
+                Log.i(TAG,"Native appearance sync="+visual.commit());
             } catch (RuntimeException | LinkageError e) {
                 Log.w(TAG, "Native settings sync failed", e);
             }

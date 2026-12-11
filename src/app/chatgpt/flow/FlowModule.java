@@ -47,6 +47,18 @@ public final class FlowModule extends XposedModule {
     private long scrollWatchUntil;
     private int installedChatBuild;
     private boolean scheduled, observerRegistered, lifecycleRegistered, versionOk = true;
+    private android.content.SharedPreferences visualPrefs;
+    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener visualListener = (p,k) -> handler.post(() -> {
+        Activity a = activity.get();
+        if (a == null) return;
+        Context context = a.getApplicationContext();
+        readSettings(context);
+        updateGravitySensor(context);
+        if (renderSession.isResumed()) {
+            redraw(); schedule(); requestImeUpdate();
+            if (glass != null) glass.changed();
+        }
+    });
     private volatile boolean enabled = true;
     private volatile boolean frostedEnabled = true;
     private volatile boolean liquidGlassEnabled = true;
@@ -134,6 +146,7 @@ public final class FlowModule extends XposedModule {
             installImeScrimHooks(modifier);
             try { glass=new GlassHooks(this,loader,symbols); }
             catch(Throwable error) { logOnce("Glass adapter unavailable",error); }
+            log(4,TAG,"Visual adapter: background=true; glass="+(glass!=null)+"; mapping="+symbols.build);
             Method resume = Activity.class.getDeclaredMethod("onResume");
             hook(resume).intercept(chain -> {
                 Object result = chain.proceed();
@@ -344,6 +357,15 @@ public final class FlowModule extends XposedModule {
     private void installImeScrimHooks(Class<?> modifier) {
         try {
             Class<?> composer = symbols.type("a1q");
+            if (symbols.uses342Signatures()) {
+                Method overlay = symbols.method("qod1", "f", modifier, composer, int.class);
+                overlay.setAccessible(true);
+                hook(overlay).intercept(chain -> imeCompatActive() ? null : chain.proceed());
+                for (Method caller : symbols.methodOwner("qod1", "d").getDeclaredMethods()) {
+                    if (caller.getName().equals(symbols.methodName("qod1", "d"))) deoptimize(caller);
+                }
+                return;
+            }
             boolean sharedGradient = symbols.usesSharedGradient();
             Method overlay = sharedGradient
                     ? symbols.method("qod1", "f", float.class, int.class, composer, modifier)
@@ -639,7 +661,7 @@ public final class FlowModule extends XposedModule {
             Context context = a.getApplicationContext();
             readSettings(context);
             updateGravitySensor(context);
-            if (!observerRegistered) {
+            if (visualPrefs == null && !observerRegistered) {
                 context.getContentResolver().registerContentObserver(SettingsProvider.URI, false, new ContentObserver(handler) {
                     @Override public void onChange(boolean selfChange) {
                         readSettings(context);
@@ -665,7 +687,47 @@ public final class FlowModule extends XposedModule {
         gravityTilt.update(context, renderSession.isResumed() && sensorTiltEnabled && liquidGlassConfigured());
     }
 
+    private boolean readNativeVisualSettings() {
+        try {
+            if (visualPrefs == null) {
+                visualPrefs = getRemotePreferences("visual_appearance");
+                visualPrefs.registerOnSharedPreferenceChangeListener(visualListener);
+            }
+            android.content.SharedPreferences p = visualPrefs;
+            if (!p.getBoolean("initialized", false)) return false;
+            enabled = p.getBoolean("enabled", true);
+            speed = Palette.clamp(p.getInt("speed",55),1,100);
+            strength = Palette.clamp(p.getInt("strength",70),0,100);
+            imeCompat = p.getBoolean("ime_compat",false);
+            frostedEnabled = p.getBoolean("glass_enabled",true);
+            liquidGlassEnabled = p.getBoolean(SettingsProvider.LIQUID_GLASS_PREF,true);
+            if (!liquidGlassEnabled) { glassPress.reset(); tabBarDrag.reset(); gravityTilt.stop(); }
+            glassBlur = Palette.clamp(p.getInt("glass_blur",22),0,60);
+            glassTint = Palette.clamp(p.getInt("glass_tint",38),0,100);
+            composerOptics = new ComposerOptics(
+                p.getInt(ComposerOptics.TRANSPARENCY_KEY,ComposerOptics.DEFAULT_TRANSPARENCY),
+                p.getInt(ComposerOptics.REFRACTION_KEY,ComposerOptics.DEFAULT_REFRACTION),
+                p.getInt(ComposerOptics.DISPERSION_KEY,ComposerOptics.DEFAULT_DISPERSION),
+                p.getInt(ComposerOptics.HIGHLIGHT_KEY,ComposerOptics.DEFAULT_HIGHLIGHT));
+            footerFrosted = p.getBoolean("footer_frosted",true);
+            highRefreshRate = p.getBoolean(HIGH_REFRESH_KEY,false);
+            performanceMode = !highRefreshRate && p.getBoolean(PERFORMANCE_MODE_KEY,true);
+            sensorTiltEnabled = p.getBoolean(GravityTilt.PREF_KEY,false);
+            String message = "Native appearance settings connected; build=" + installedChatBuild + "; liquidGlass=" + liquidGlassEnabled;
+            if (errorsLogged.add(message)) log(4,TAG,message);
+            return true;
+        } catch (RuntimeException | LinkageError error) {
+            logOnce("Native appearance settings unavailable",error);
+            if (visualPrefs != null) {
+                try { visualPrefs.unregisterOnSharedPreferenceChangeListener(visualListener); } catch (RuntimeException ignored) {}
+                visualPrefs = null;
+            }
+            return false;
+        }
+    }
+
     private void readSettings(Context context) {
+        if (readNativeVisualSettings()) return;
         Cursor cursor = null;
         try {
             android.net.Uri queryUri = SettingsProvider.URI;

@@ -48,7 +48,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Module settings, diagnostics, floating Liquid Glass bottom bar, and interactive optical sandbox. */
 public final class MainActivity extends Activity {
     private static final long TAB_DURATION = 320;
-    private static final String VERSION = "1.0.33-lg.3.en7";
+    private static final String VERSION = "1.0.33-lg.3.en8";
     private static final AtomicBoolean RESTARTING = new AtomicBoolean();
     private static final List<String> CONTROL_IDS = Arrays.asList(
             "enabled", "speed", "strength", "glass_enabled", "glass_blur", "glass_tint",
@@ -852,7 +852,7 @@ public final class MainActivity extends Activity {
 
         boolean supported = ComposeSymbols.isSupportedBuild(installedCode);
         if (supported) {
-            versionStatusValue.setText(installedName + " (" + installedCode + ") · Verified compatible");
+            versionStatusValue.setText(installedName + " (" + installedCode + ") · " + (installedCode == 2634214 ? "Mapping available · device verification pending" : "Supported mapping"));
             versionStatusValue.setTextColor(okColor);
         } else {
             versionStatusValue.setText(installedName + " (" + installedCode + ") · Visuals unsupported");
@@ -877,7 +877,7 @@ public final class MainActivity extends Activity {
             hookStatusValue.setText("Conversation settings connected · Visual mapping pending");
             hookStatusValue.setTextColor(okColor);
         } else {
-            hookStatusValue.setText("Awaiting settings connection");
+            hookStatusValue.setText("Native settings enabled · check runtime logs");
             hookStatusValue.setTextColor(muted);
         }
     }
@@ -1165,9 +1165,9 @@ public final class MainActivity extends Activity {
         LinearLayout versions = card(parent);
         info(versions, "Module version", VERSION);
         divider(versions);
-        info(versions, "Supported ChatGPT versions", "1.2026.307 / 1.2026.314 / 1.2026.321 / 1.2026.328 / 1.2026.335");
+        info(versions, "Supported ChatGPT versions", "1.2026.307 / 1.2026.314 / 1.2026.321 / 1.2026.328 / 1.2026.335 / 1.2026.342");
         divider(versions);
-        info(versions, "Supported build codes", "2630709 / 2630717 / 2630718 / 2631421 / 2631424 / 2631428 / 2631431 / 2631432 / 2632100 / 2632116 / 2632128 / 2632129 / 2632815 / 2633521");
+        info(versions, "Supported build codes", "2630709 / 2630717 / 2630718 / 2631421 / 2631424 / 2631428 / 2631431 / 2631432 / 2632100 / 2632116 / 2632128 / 2632129 / 2632815 / 2633521 / 2634214");
         divider(versions);
         info(versions, "Framework API", "LSPosed API 102");
         space(parent, 22);

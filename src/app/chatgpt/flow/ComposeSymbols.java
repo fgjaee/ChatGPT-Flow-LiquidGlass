@@ -13,7 +13,7 @@ public final class ComposeSymbols {
             2631421, 2631424, 2631428, 2631431, 2631432,
             2632100, 2632116, 2632128, 2632129,
             2632815,
-            2633521
+            2633521, 2634214
     };
     static final int BUILD_WITH_SHARED_GRADIENT = 2631421;
 
@@ -243,6 +243,34 @@ public final class ComposeSymbols {
             "cim0#d pkm0#d", "bf71 hu71", "h0u u2u", "ob60 qj60",
             "dgc0 nmc0", "dgc0#t nmc0#u", "egc0 omc0");
 
+    private static final Map<String, String> BUILD_2634214 = aliases(
+            "g5i0 m5o0", "g5i0#C m5o0#A", "a1q a9q", "k771 i7e1", "pib0 uug0",
+            "akf whg", "yjf vhg", "f5i0 l5o0", "b600 zp40", "wjf thg", "ec60 c1b0",
+            "qwj0 androidx.compose.ui.node.NodeCoordinator",
+            "qwj0#R androidx.compose.ui.node.NodeCoordinator#S",
+            "qwj0#e1 androidx.compose.ui.node.NodeCoordinator#j1",
+            "ol2 lz2", "ol2#s lz2#q", "ol2#o lz2#n", "ew2 aa3", "sw2 ma3",
+            "y6x p7y", "p550 vq90", "vox0 tw31",
+            "x3t0#c gyo0#y", "isv0#a j921#i", "mut#f oju#g",
+            "cja0#x wff1#z", "o500 np40", "bl7#F qxj0#u", "kha0#a0 tzy0#R",
+            "androidx.compose.ui.node.LayoutNode.o p",
+            "qod1#f vgn1#d", "qod1#d ccu0#invoke",
+            "t0u pqu", "t0u#l pqu#n", "yd01 xw61", "tpb0 o1h0", "ijn0 uur0", "j3c1 smj1",
+            "dt51 ttc1", "lqf0#J b23#N", "grf1#e x4n1#u", "x6z0 el51", "xx91 yzb1",
+            "zsa0 fpe0", "om50 qy80", "bu00 ze50", "au00 ye50", "vb6#z aq6#B", "p5y0 jh41",
+            "xa01#f st61#f", "fy91#f z0n0#a", "nbf1#c jdn1#b", "v0v dpu", "c1c0#o z0n0#l",
+            "io.sentry.compose.e io.sentry.compose.d", "nst eiu",
+            "g780#invoke q4e1#invoke", "yz6#invoke auk1#h", "wnd0 u5b",
+            "flowNavigationHost#invoke e6l0#invoke", "flowNavigationFade#apply z0n0#J",
+            "flowNavigationBackground#compose h6l0#a", "flowNavigationBar#compose r6l0#a",
+            "flowNavigationFadeElement dq40", "flowNavigationFadeNode omc", "flowNavigationFadeBuilder i3b",
+            "flowHomeContent#compose mg0#E", "flowHomeKeyboard#invoke awl#invoke",
+            "flowInputPanelHost#compose ijn1#a", "flowInputPanel#compose c0#q",
+            "flowComposerFooterTag#apply ssg0#f", "flowEmptyModifier j5o0", "flowConversationBottom#compose oju#a",
+            "flowDotConversation#invoke i371#invoke", "flowDirectorySearchGradient#apply vsm1#w",
+            "flowDirectorySearch#compose wvm1#a", "flowElevatedStyle ao51",
+            "j8b h3b", "aoj1 smj1", "t200 kby", "ud#invoke omc#W0");
+
     final int build;
     private final ClassLoader loader;
     private final Map<String, String> names;
@@ -254,6 +282,8 @@ public final class ComposeSymbols {
     }
 
     static ComposeSymbols select(ClassLoader loader) throws ReflectiveOperationException {
+        ComposeSymbols build2634214 = new ComposeSymbols(loader, 2634214, BUILD_2634214);
+        if (build2634214.matches()) return build2634214;
         ComposeSymbols build2633521 = new ComposeSymbols(loader, 2633521, BUILD_2633521);
         if (build2633521.matches()) return build2633521;
         ComposeSymbols build2632815 = new ComposeSymbols(loader, 2632815, BUILD_2632815);
@@ -282,7 +312,7 @@ public final class ComposeSymbols {
         if (build2630717.matches()) return build2630717;
         ComposeSymbols build2630718 = new ComposeSymbols(loader, 2630718, BUILD_2630718);
         if (build2630718.matches()) return build2630718;
-        throw new ClassNotFoundException("No Compose mapping matched builds 2630709, 2630717, 2630718, 2631421, 2631424, 2631428, 2631431, 2631432, 2632100, 2632116, 2632128, 2632129, 2632815 or 2633521");
+        throw new ClassNotFoundException("No Compose mapping matched builds 2630709, 2630717, 2630718, 2631421, 2631424, 2631428, 2631431, 2631432, 2632100, 2632116, 2632128, 2632129, 2632815, 2633521 or 2634214");
     }
 
     boolean usesSharedGradient() {
@@ -294,7 +324,11 @@ public final class ComposeSymbols {
     }
 
     boolean uses328Signatures() {
-        return build == 2632815 || build == 2633521;
+        return build == 2632815 || build == 2633521 || uses342Signatures();
+    }
+
+    boolean uses342Signatures() {
+        return build == 2634214;
     }
 
     boolean hasAlias(String owner, String member) {

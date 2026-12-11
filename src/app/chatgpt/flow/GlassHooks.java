@@ -465,7 +465,7 @@ final class GlassHooks {
                 // Deoptimization is an aid for the tag hooks, not required to install them.
             }
         }
-        if (symbols.uses328Signatures()) {
+        if (symbols.uses328Signatures() && (!symbols.uses342Signatures() || symbols.hasAlias("cim0","d"))) {
             try {
                 String tabBarMethod = symbols.methodName("cim0", "d");
                 for (Method m : symbols.methodOwner("cim0", "d").getDeclaredMethods()) {
@@ -474,12 +474,34 @@ final class GlassHooks {
             } catch (ClassNotFoundException ignored) {
             }
         }
-        installExactSurfaceHooks(modifier,sentry);
-        installPanelPathHook(wrapper,paint);
-        installFooterGradientOwnership(modifier,function2);
-        installComposerFadeHook(bridge);
-        installClearComposerShadows(bridge,coordinator);
-        installPopupHooks();
+        if (symbols.uses342Signatures()) {
+            // The base Flow mapping is upstream verified; fork-only signatures are not.
+            // Keep independently resolvable rendering features rather than fail the whole adapter.
+            optional342("surface ownership", () -> installExactSurfaceHooks(modifier,sentry));
+            optional342("panel paths", () -> installPanelPathHook(wrapper,paint));
+            optional342("edge gradient ownership", () -> installFooterGradientOwnership(modifier,function2));
+            // The old gradient metrics and shadow backend have no verified 342 aliases.
+            module.glassError("342: legacy composer fade and shadow backend not mapped",new UnsupportedOperationException("Awaiting fork-specific symbols"));
+            optional342("popup materials", () -> installPopupHooks());
+        } else {
+            installExactSurfaceHooks(modifier,sentry);
+            installPanelPathHook(wrapper,paint);
+            installFooterGradientOwnership(modifier,function2);
+            installComposerFadeHook(bridge);
+            installClearComposerShadows(bridge,coordinator);
+            installPopupHooks();
+        }
+    }
+
+    private interface AdapterInstall { void run() throws Exception; }
+
+    private void optional342(String name, AdapterInstall action) {
+        try { action.run(); android.util.Log.i("ChatGPTFlow","342 glass component installed: "+name); }
+        catch (ReflectiveOperationException | RuntimeException error) {
+            module.glassError("342 glass component unavailable: "+name,error);
+        } catch (Exception error) {
+            module.glassError("342 glass component unavailable: "+name,error);
+        }
     }
 
     private void installFooterGradientOwnership(Class<?> modifier,Class<?> function2)throws Exception{
