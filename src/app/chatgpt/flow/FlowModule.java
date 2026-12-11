@@ -85,6 +85,7 @@ public final class FlowModule extends XposedModule {
 
     @Override public void onPackageReady(XposedModuleInterface.PackageReadyParam param) {
         if (!"com.openai.chatgpt".equals(param.getPackageName()) || !installed.compareAndSet(false, true)) return;
+        conversationExtras.setRemoteSource(() -> getRemotePreferences("conversation_extras"));
         installConversationExtras();
         try {
             ClassLoader loader = param.getClassLoader();

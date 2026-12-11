@@ -36,7 +36,13 @@ final class ConversationExtras {
     private long finishedAt;
     private String candidate;
     private int stableCount;
+    private android.content.SharedPreferences remote;
+    private java.util.function.Supplier<android.content.SharedPreferences> remoteSource;
+    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener remoteListener = (p,k) -> handler.post(this::refresh);
+    private final Runnable reconnect = () -> { if (activity != null && remote == null) refresh(); };
     private ContentObserver observer;
+
+    void setRemoteSource(java.util.function.Supplier<android.content.SharedPreferences> source) { remoteSource = source; }
     private String lastSettingsReport;
     private static Method childId;
     private static boolean triedChildId;
@@ -55,6 +61,11 @@ final class ConversationExtras {
 
     void pause() {
         handler.removeCallbacks(poll);
+        handler.removeCallbacks(reconnect);
+        if (remote != null) {
+            try { remote.unregisterOnSharedPreferenceChangeListener(remoteListener); } catch (RuntimeException ignored) {}
+            remote = null;
+        }
         if (activity != null && observer != null) {
             try { activity.getContentResolver().unregisterContentObserver(observer); }
             catch (RuntimeException ignored) {}
@@ -69,23 +80,37 @@ final class ConversationExtras {
     private void refresh() {
         if (activity == null) return;
         boolean s = false, r = false, connected = false;
-        android.net.Uri settingsUri = SettingsProvider.URI;
+        String source = "none";
         try {
-            long build = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).getLongVersionCode();
-            settingsUri = settingsUri.buildUpon().appendQueryParameter("extras_build", Long.toString(build)).build();
-        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {}
-        try (Cursor c = activity.getContentResolver().query(settingsUri, null, null, null, null)) {
-            if (c != null && c.moveToFirst()) {
-                int si = c.getColumnIndex(SWIPE), ri = c.getColumnIndex(AUTO_READ);
-                s = si >= 0 && c.getInt(si) != 0;
-                r = ri >= 0 && c.getInt(ri) != 0;
-                connected = si >= 0 && ri >= 0;
+            if (remote == null && remoteSource != null) {
+                remote = remoteSource.get();
+                remote.registerOnSharedPreferenceChangeListener(remoteListener);
             }
-        } catch (RuntimeException error) {
-            android.util.Log.w("ConversationExtras", "Configuration query failed", error);
+            if (remote != null && remote.getBoolean("initialized", false)) {
+                s = remote.getBoolean(SWIPE, false);
+                r = remote.getBoolean(AUTO_READ, false);
+                connected = true;
+                source = "native Xposed";
+            }
+        } catch (RuntimeException | LinkageError error) {
+            android.util.Log.w("ConversationExtras", "Native settings unavailable", error);
+            remote = null;
         }
-        String report = connected ? "Settings connected; swipe=" + s + "; autoRead=" + r
-                : "Settings unavailable; open the module settings app, then restart ChatGPT";
+        if (!connected) {
+            try (Cursor c = activity.getContentResolver().query(SettingsProvider.URI, null, null, null, null)) {
+                if (c != null && c.moveToFirst()) {
+                    int si = c.getColumnIndex(SWIPE), ri = c.getColumnIndex(AUTO_READ);
+                    if (si >= 0 && ri >= 0) {
+                        s = c.getInt(si) != 0; r = c.getInt(ri) != 0;
+                        connected = true; source = "URI fallback";
+                    }
+                }
+            } catch (RuntimeException ignored) {}
+        }
+        handler.removeCallbacks(reconnect);
+        if (remote == null) handler.postDelayed(reconnect, 5000);
+        String report = connected ? "Settings connected via " + source + "; swipe=" + s + "; autoRead=" + r
+                : "Settings unavailable; open module settings to sync native preferences";
         if (!report.equals(lastSettingsReport)) {
             android.util.Log.i("ConversationExtras", report);
             lastSettingsReport = report;
@@ -124,6 +149,7 @@ final class ConversationExtras {
             else if (Math.abs(dx) >= 105*d && Math.abs(dx) > 2*Math.abs(dy)) {
                 tracking = false; consumed = true;
                 final int direction = dx < 0 ? 1 : -1;
+                android.util.Log.i("ConversationExtras", "Two-finger swipe recognized: " + direction);
                 handler.post(() -> navigate(a, direction));
                 return 1;
             }
@@ -219,6 +245,7 @@ final class ConversationExtras {
         }
         if (busy) {
             if (!generating) {
+                android.util.Log.i("ConversationExtras", "Response generation observed");
                 previousRead.clear();
                 for (Node n : reads) previousRead.add(n.key());
             }

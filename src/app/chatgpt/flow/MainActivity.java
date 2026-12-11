@@ -48,7 +48,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Module settings, diagnostics, floating Liquid Glass bottom bar, and interactive optical sandbox. */
 public final class MainActivity extends Activity {
     private static final long TAB_DURATION = 320;
-    private static final String VERSION = "1.0.33-lg.3.en4";
+    private static final String VERSION = "1.0.33-lg.3.en5";
     private static final AtomicBoolean RESTARTING = new AtomicBoolean();
     private static final List<String> CONTROL_IDS = Arrays.asList(
             "enabled", "speed", "strength", "glass_enabled", "glass_blur", "glass_tint",
@@ -94,6 +94,7 @@ public final class MainActivity extends Activity {
         PreferenceMigration.importOnce(this, prefs);
         SettingsProvider.ensureClearDefaults(prefs);
         SettingsProvider.liquidGlassEnabled(prefs);
+        RemoteSettingsBridge.start(prefs);
         readComposerOptics();
 
         text = dark ? 0xfff2f3f7 : 0xff1b1d24;
@@ -439,6 +440,7 @@ public final class MainActivity extends Activity {
         super.onResume();
         activeSettings = new WeakReference<>(this);
         grantChatSettingsAccess();
+        RemoteSettingsBridge.sync();
         syncPreviewSensor();
         updateRestartButton();
         refreshDiagnostics();
@@ -975,6 +977,7 @@ public final class MainActivity extends Activity {
         space(parent, 24);
 
         sectionLabel(parent, "Conversation features (experimental)", "spark");
+        note(parent, "Uses native Xposed remote settings. Check logcat tag ConversationExtras for connection and action status.");
         LinearLayout extras = card(parent);
         toggle(extras, "menu", "Swipe between chats", "Two-finger swipe left for the next older chat, right for the previous newer chat. Requires visible, identifiable history rows.", ConversationExtras.SWIPE, false);
         divider(extras);

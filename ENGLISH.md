@@ -17,3 +17,7 @@ Provider is no longer exported; the module app explicitly grants ChatGPT read ac
 ## en4
 
 Fix restart ordering: renew the scoped URI grant only after force-stop completes, and attach the read-only configuration URI as ClipData to the explicit ChatGPT launch intent. Independent authenticated conversation settings heartbeat and action diagnostics. No change to the visual allowlist. The force-stop grant-revocation hypothesis remains subject to device verification. If a manual stop is needed, stop ChatGPT, return to the module settings to reissue its grant, then launch ChatGPT normally.
+
+## en5
+
+Conversation toggle settings now use libxposed native remote preferences (service/interface 102.0.1). Only two booleans and an initialization marker are mirrored; the existing URI mechanism is a fallback. Open the module to sync after update. Native service availability, gesture and native read actions still require device verification. Visual mapping is unchanged. libxposed service/interface are Apache-2.0 (see docs/licenses/Apache-2.0.txt; https://github.com/libxposed/service).

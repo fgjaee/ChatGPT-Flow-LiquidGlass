@@ -23,6 +23,8 @@ if not args.unsigned and not args.debug:
   parser.error('Release signing needs FLOW_KEYSTORE and FLOW_KEYSTORE_PASSWORD_FILE; use --unsigned or --debug for development')
 TOOLS=ROOT/'tools';TOOLS.mkdir(exist_ok=True)
 URLS={
+ 'xposed-service.aar':'https://repo.maven.apache.org/maven2/io/github/libxposed/service/102.0.1/service-102.0.1.aar',
+ 'xposed-interface.aar':'https://repo.maven.apache.org/maven2/io/github/libxposed/interface/102.0.1/interface-102.0.1.aar',
  'xposed.aar':'https://repo.maven.apache.org/maven2/io/github/libxposed/api/102.0.0/api-102.0.0.aar',
  'r8.jar':'https://dl.google.com/dl/android/maven2/com/android/tools/r8/8.7.18/r8-8.7.18.jar',
  'apktool.jar':'https://github.com/iBotPeaches/Apktool/releases/download/v2.12.1/apktool_2.12.1.jar',
@@ -32,9 +34,10 @@ for n,url in URLS.items():
  if not p.exists():
   print('Downloading',n,flush=True)
   p.write_bytes(urllib.request.urlopen(url,timeout=120).read())
-with zipfile.ZipFile(TOOLS/'xposed.aar') as z:(TOOLS/'xposed.jar').write_bytes(z.read('classes.jar'))
+for name in ('xposed','xposed-service','xposed-interface'):
+ with zipfile.ZipFile(TOOLS/(name+'.aar')) as z:(TOOLS/(name+'.jar')).write_bytes(z.read('classes.jar'))
 classes=ROOT/'classes';classes.mkdir(exist_ok=True)
-cp=os.pathsep.join((str(android_jar),str(TOOLS/'xposed.jar')))
+cp=os.pathsep.join((str(android_jar),str(TOOLS/'xposed.jar'),str(TOOLS/'xposed-service.jar'),str(TOOLS/'xposed-interface.jar')))
 def run(*args):subprocess.run([str(x) for x in args],cwd=ROOT,check=True)
 run('java',ROOT/'Compile.java','-source','8','-target','8','-encoding','UTF-8','-cp',cp,'-d',classes,*sorted((ROOT/'src').rglob('*.java')))
 with tempfile.TemporaryDirectory(prefix='chatgpt-flow-tests-') as test_dir:
@@ -46,7 +49,7 @@ with tempfile.TemporaryDirectory(prefix='chatgpt-flow-tests-') as test_dir:
   run('java','-cp',run_cp,f'{pkg_m.group(1)}.{test_name}' if pkg_m else test_name)
 with zipfile.ZipFile(ROOT/'classes.jar','w') as z:
  for p in classes.rglob('*.class'):z.write(p,p.relative_to(classes))
-run('java','-cp',TOOLS/'r8.jar','com.android.tools.r8.D8','--min-api','32','--lib',android_jar,'--classpath',TOOLS/'xposed.jar','--output',ROOT/'package',ROOT/'classes.jar')
+run('java','-cp',TOOLS/'r8.jar','com.android.tools.r8.D8','--min-api','32','--lib',android_jar,'--classpath',TOOLS/'xposed.jar','--output',ROOT/'package',ROOT/'classes.jar',TOOLS/'xposed-service.jar',TOOLS/'xposed-interface.jar')
 assets=ROOT/'package/assets';assets.mkdir(exist_ok=True)
 with zipfile.ZipFile(assets/'module-source.zip','w',zipfile.ZIP_DEFLATED) as z:
  selected=[ROOT/n for n in ['Compile.java','build.py','README.md','CHANGELOG.md','LICENSE','.gitignore','package/AndroidManifest.xml','package/apktool.yml']]
