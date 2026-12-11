@@ -48,7 +48,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Module settings, diagnostics, floating Liquid Glass bottom bar, and interactive optical sandbox. */
 public final class MainActivity extends Activity {
     private static final long TAB_DURATION = 320;
-    private static final String VERSION = "1.0.33-lg.3.en3";
+    private static final String VERSION = "1.0.33-lg.3.en4";
     private static final AtomicBoolean RESTARTING = new AtomicBoolean();
     private static final List<String> CONTROL_IDS = Arrays.asList(
             "enabled", "speed", "strength", "glass_enabled", "glass_blur", "glass_tint",
@@ -853,11 +853,13 @@ public final class MainActivity extends Activity {
             versionStatusValue.setText(installedName + " (" + installedCode + ") · Verified compatible");
             versionStatusValue.setTextColor(okColor);
         } else {
-            versionStatusValue.setText(installedName + " (" + installedCode + ") · Unsupported; disabled");
+            versionStatusValue.setText(installedName + " (" + installedCode + ") · Visuals unsupported");
             versionStatusValue.setTextColor(warnColor);
         }
 
         SharedPreferences diag = getSharedPreferences(SettingsProvider.DIAG_PREFS, 0);
+        int extrasBuild = diag.getInt("extras_build", -1);
+        long extrasTime = diag.getLong("extras_time", 0L);
         int hookBuild = diag.getInt("hook_build", -1);
         int matchedBuild = diag.getInt("matched_build", -1);
         long hookTime = diag.getLong("hook_time", 0L);
@@ -869,8 +871,11 @@ public final class MainActivity extends Activity {
                 hookStatusValue.setText("Injected · Blocked by version allowlist");
                 hookStatusValue.setTextColor(warnColor);
             }
+        } else if (extrasBuild == installedCode && extrasTime > 0) {
+            hookStatusValue.setText("Conversation settings connected · Visual mapping pending");
+            hookStatusValue.setTextColor(okColor);
         } else {
-            hookStatusValue.setText("Awaiting connection (restart ChatGPT to refresh)");
+            hookStatusValue.setText("Awaiting settings connection");
             hookStatusValue.setTextColor(muted);
         }
     }
@@ -1324,9 +1329,11 @@ public final class MainActivity extends Activity {
     }
 
     /** Grant access only to the read-only configuration URI, not the entire provider. */
-    private void grantChatSettingsAccess() {
+    private void grantChatSettingsAccess() { grantChatSettingsAccess(this); }
+
+    private static void grantChatSettingsAccess(Context context) {
         try {
-            grantUriPermission(ChatGptRestart.PACKAGE, SettingsProvider.URI,
+            context.grantUriPermission(ChatGptRestart.PACKAGE, SettingsProvider.URI,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
             android.util.Log.i("ChatGPTFlow", "Settings URI read grant issued to ChatGPT");
         } catch (RuntimeException error) {
@@ -1335,7 +1342,6 @@ public final class MainActivity extends Activity {
     }
 
     private void restartChatGPT() {
-        grantChatSettingsAccess();
         Intent intent = getPackageManager().getLaunchIntentForPackage(ChatGptRestart.PACKAGE);
         if (intent == null) {
             Toast.makeText(this, "ChatGPT not found for the current Android user", Toast.LENGTH_LONG).show();
@@ -1353,6 +1359,10 @@ public final class MainActivity extends Activity {
                 Context context = open ? settings : getApplicationContext();
                 if (result == ChatGptRestart.Result.STOPPED) {
                     try {
+                        // A force-stop may revoke transient URI grants. Grant only after it finishes.
+                        grantChatSettingsAccess(context);
+                        intent.setClipData(ClipData.newRawUri("Flow settings", SettingsProvider.URI));
+                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
                         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     } catch (ActivityNotFoundException | SecurityException error) {
                         Toast.makeText(context, "ChatGPT stopped, but could not be reopened", Toast.LENGTH_LONG).show();

@@ -69,14 +69,21 @@ final class ConversationExtras {
     private void refresh() {
         if (activity == null) return;
         boolean s = false, r = false, connected = false;
-        try (Cursor c = activity.getContentResolver().query(SettingsProvider.URI, null, null, null, null)) {
+        android.net.Uri settingsUri = SettingsProvider.URI;
+        try {
+            long build = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).getLongVersionCode();
+            settingsUri = settingsUri.buildUpon().appendQueryParameter("extras_build", Long.toString(build)).build();
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {}
+        try (Cursor c = activity.getContentResolver().query(settingsUri, null, null, null, null)) {
             if (c != null && c.moveToFirst()) {
                 int si = c.getColumnIndex(SWIPE), ri = c.getColumnIndex(AUTO_READ);
                 s = si >= 0 && c.getInt(si) != 0;
                 r = ri >= 0 && c.getInt(ri) != 0;
                 connected = si >= 0 && ri >= 0;
             }
-        } catch (RuntimeException ignored) {}
+        } catch (RuntimeException error) {
+            android.util.Log.w("ConversationExtras", "Configuration query failed", error);
+        }
         String report = connected ? "Settings connected; swipe=" + s + "; autoRead=" + r
                 : "Settings unavailable; open the module settings app, then restart ChatGPT";
         if (!report.equals(lastSettingsReport)) {
@@ -178,6 +185,7 @@ final class ConversationExtras {
             }
         }
         if (neighbor == null || !neighbor.click()) return false;
+        android.util.Log.i("ConversationExtras", "Adjacent conversation action accepted");
         resetRead();
         a.getWindow().getDecorView().performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
         return true;
@@ -229,7 +237,7 @@ final class ConversationExtras {
         if (!next.key().equals(candidate)) { candidate = next.key(); stableCount = 1; return; }
         if (++stableCount < 3) return;
         resetRead();
-        next.perform(next.readAction);
+        android.util.Log.i("ConversationExtras", "Native read aloud action accepted=" + next.perform(next.readAction));
     }
 
     private static boolean stop(Node n) {
@@ -333,7 +341,10 @@ final class ConversationExtras {
                 childId.setAccessible(true);
             }
             if (childId != null) return (int)(((Long)childId.invoke(info, index)) >>> 32);
-        } catch (ReflectiveOperationException | RuntimeException ignored) { childId = null; }
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            android.util.Log.w("ConversationExtras", "Virtual accessibility child IDs unavailable", error);
+            childId = null;
+        }
         return null;
     }
 }

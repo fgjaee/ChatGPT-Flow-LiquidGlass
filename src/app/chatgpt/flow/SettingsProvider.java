@@ -88,7 +88,8 @@ public final class SettingsProvider extends ContentProvider {
 
     private void recordHookHeartbeatIfAuthentic(Context context, Uri uri) {
         String hookBuildStr = uri.getQueryParameter("hook_build");
-        if (hookBuildStr == null || context == null) return;
+        String extrasBuildStr = uri.getQueryParameter("extras_build");
+        if ((hookBuildStr == null && extrasBuildStr == null) || context == null) return;
         try {
             int callingUid = Binder.getCallingUid();
             String[] pkgs = context.getPackageManager().getPackagesForUid(callingUid);
@@ -102,6 +103,12 @@ public final class SettingsProvider extends ContentProvider {
                 }
             }
             if (!fromChatGpt) return;
+            if (extrasBuildStr != null) {
+                context.getSharedPreferences(DIAG_PREFS, 0).edit()
+                        .putInt("extras_build", Integer.parseInt(extrasBuildStr))
+                        .putLong("extras_time", System.currentTimeMillis()).apply();
+                return;
+            }
             int hookBuild = Integer.parseInt(hookBuildStr);
             String matchedStr = uri.getQueryParameter("matched_build");
             int matchedBuild = matchedStr == null ? 0 : Integer.parseInt(matchedStr);

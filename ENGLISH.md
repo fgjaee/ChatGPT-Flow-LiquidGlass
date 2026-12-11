@@ -13,3 +13,7 @@ Both default off under Appearance. Two-finger horizontal swipe uses the native s
 ## en3 settings connection repair
 
 Provider is no longer exported; the module app explicitly grants ChatGPT read access only to /config when opened or before Restart ChatGPT. This uses Android URI grants, which also confer provider package visibility. Open module settings once after installation and after reboot if necessary. Distinct control IDs and non-content connection diagnostics added. Visual Compose mapping for 2634214 is still unavailable. Device validation required.
+
+## en4
+
+Fix restart ordering: renew the scoped URI grant only after force-stop completes, and attach the read-only configuration URI as ClipData to the explicit ChatGPT launch intent. Independent authenticated conversation settings heartbeat and action diagnostics. No change to the visual allowlist. The force-stop grant-revocation hypothesis remains subject to device verification. If a manual stop is needed, stop ChatGPT, return to the module settings to reissue its grant, then launch ChatGPT normally.
