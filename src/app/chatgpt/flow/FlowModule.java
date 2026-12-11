@@ -48,7 +48,9 @@ public final class FlowModule extends XposedModule {
     private int installedChatBuild;
     private boolean scheduled, observerRegistered, lifecycleRegistered, versionOk = true;
     private android.content.SharedPreferences visualPrefs;
-    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener visualListener = (p,k) -> handler.post(() -> {
+    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener visualListener = (p,k) -> handler.post(this::onNativeVisualChanged);
+
+    private void onNativeVisualChanged() {
         Activity a = activity.get();
         if (a == null) return;
         Context context = a.getApplicationContext();
@@ -58,7 +60,7 @@ public final class FlowModule extends XposedModule {
             redraw(); schedule(); requestImeUpdate();
             if (glass != null) glass.changed();
         }
-    });
+    }
     private volatile boolean enabled = true;
     private volatile boolean frostedEnabled = true;
     private volatile boolean liquidGlassEnabled = true;
