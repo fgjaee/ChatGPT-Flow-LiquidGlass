@@ -23,8 +23,8 @@ if not args.unsigned and not args.debug:
   parser.error('Release signing needs FLOW_KEYSTORE and FLOW_KEYSTORE_PASSWORD_FILE; use --unsigned or --debug for development')
 TOOLS=ROOT/'tools';TOOLS.mkdir(exist_ok=True)
 URLS={
- 'xposed-service.aar':'https://repo.maven.apache.org/maven2/io/github/libxposed/service/102.0.1/service-102.0.1.aar',
- 'xposed-interface.aar':'https://repo.maven.apache.org/maven2/io/github/libxposed/interface/102.0.1/interface-102.0.1.aar',
+ 'xposed-service.aar':'https://repo.maven.apache.org/maven2/io/github/libxposed/service/102.0.0/service-102.0.0.aar',
+ 'xposed-interface.aar':'https://repo.maven.apache.org/maven2/io/github/libxposed/interface/102.0.0/interface-102.0.0.aar',
  'xposed.aar':'https://repo.maven.apache.org/maven2/io/github/libxposed/api/102.0.0/api-102.0.0.aar',
  'r8.jar':'https://dl.google.com/dl/android/maven2/com/android/tools/r8/8.7.18/r8-8.7.18.jar',
  'apktool.jar':'https://github.com/iBotPeaches/Apktool/releases/download/v2.12.1/apktool_2.12.1.jar',
