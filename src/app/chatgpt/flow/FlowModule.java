@@ -149,6 +149,7 @@ public final class FlowModule extends XposedModule {
             try { glass=new GlassHooks(this,loader,symbols); }
             catch(Throwable error) { logOnce("Glass adapter unavailable",error); }
             log(4,TAG,"Visual adapter: background=true; glass="+(glass!=null)+"; mapping="+symbols.build);
+            android.util.Log.i(TAG,"Visual adapter: background=true; glass="+(glass!=null)+"; mapping="+symbols.build);
             Method resume = Activity.class.getDeclaredMethod("onResume");
             hook(resume).intercept(chain -> {
                 Object result = chain.proceed();
@@ -174,6 +175,7 @@ public final class FlowModule extends XposedModule {
             log(4, TAG, "ChatGPT Flow Liquid Glass initialized for ChatGPT build " + symbols.build + " (API 102).");
         } catch (Throwable error) {
             log(6, TAG, "Unsupported ChatGPT build or missing Compose adapter", error);
+            android.util.Log.e(TAG, "Visual initialization failed: unsupported build or missing Compose adapter", error);
         }
     }
 
@@ -659,7 +661,11 @@ public final class FlowModule extends XposedModule {
             int actual = a.getPackageManager().getPackageInfo("com.openai.chatgpt", 0).versionCode;
             installedChatBuild = actual;
             versionOk = actual == symbols.build;
-            if (!versionOk) log(5, TAG, "ChatGPT build " + actual + " does not match Compose mapping " + symbols.build);
+            if (!versionOk) {
+                String mismatch = "ChatGPT build " + actual + " does not match Compose mapping " + symbols.build;
+                log(5, TAG, mismatch);
+                android.util.Log.w(TAG, mismatch);
+            }
             Context context = a.getApplicationContext();
             readSettings(context);
             updateGravitySensor(context);
