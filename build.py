@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build with Python 3 and Java 17; downloads pinned build dependencies."""
-import argparse, os, pathlib, re, shutil, subprocess, tempfile, urllib.request, zipfile
+import argparse, os, pathlib, re, shutil, subprocess, tempfile, time, urllib.error, urllib.request, zipfile
 parser=argparse.ArgumentParser()
 mode=parser.add_mutually_exclusive_group()
 mode.add_argument("--unsigned",action="store_true",help="Compile without signing")
@@ -29,11 +29,45 @@ URLS={
  'r8.jar':'https://dl.google.com/dl/android/maven2/com/android/tools/r8/8.7.18/r8-8.7.18.jar',
  'apktool.jar':'https://github.com/iBotPeaches/Apktool/releases/download/v2.12.1/apktool_2.12.1.jar',
  'signer.jar':'https://github.com/patrickfav/uber-apk-signer/releases/download/v1.3.0/uber-apk-signer-1.3.0.jar'}
+def valid_archive(path):
+ try:
+  with zipfile.ZipFile(path) as archive:
+   return bool(archive.namelist())
+ except (OSError, zipfile.BadZipFile):
+  return False
+
+def download_dependency(name, url):
+ p = TOOLS / name
+ if valid_archive(p):
+  return
+ p.unlink(missing_ok=True)
+ sources = [url]
+ if url.startswith('https://repo.maven.apache.org/maven2/'):
+  sources.append(url.replace('https://repo.maven.apache.org/', 'https://repo1.maven.org/', 1))
+ last_error = None
+ for attempt in range(5):
+  for source in sources:
+   tmp = p.with_name(p.name + '.part')
+   try:
+    print('Downloading', name, 'attempt', attempt+1, 'from', source, flush=True)
+    request = urllib.request.Request(source, headers={'User-Agent': 'ChatGPT-Flow-build/1.0'})
+    with urllib.request.urlopen(request, timeout=120) as response, tmp.open('wb') as out:
+     shutil.copyfileobj(response, out)
+    if not valid_archive(tmp):
+     raise ValueError('Downloaded dependency is not a valid archive')
+    tmp.replace(p)
+    return
+   except (OSError, ValueError, urllib.error.URLError) as error:
+    last_error = error
+    print('Dependency download failed:', error, flush=True)
+   finally:
+    tmp.unlink(missing_ok=True)
+  if attempt < 4:
+   time.sleep(min(60, 5 * 2**attempt))
+ raise RuntimeError('Unable to download pinned dependency ' + name) from last_error
+
 for n,url in URLS.items():
- p=TOOLS/n
- if not p.exists():
-  print('Downloading',n,flush=True)
-  p.write_bytes(urllib.request.urlopen(url,timeout=120).read())
+ download_dependency(n,url)
 for name in ('xposed','xposed-service','xposed-interface'):
  with zipfile.ZipFile(TOOLS/(name+'.aar')) as z:(TOOLS/(name+'.jar')).write_bytes(z.read('classes.jar'))
 classes=ROOT/'classes';classes.mkdir(exist_ok=True)
