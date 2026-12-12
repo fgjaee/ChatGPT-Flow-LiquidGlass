@@ -12,6 +12,8 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.view.inspector.WindowInspector;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeProvider;
 import android.widget.Toast;
@@ -32,6 +34,8 @@ final class ConversationExtras {
     private float startX, startY;
     private int pendingDirection;
     private boolean synthesizing;
+    private String currentTitle;
+    private static final String[] READ_LABELS = {"read aloud", "read response aloud", "read message aloud", "listen to response"};
     private long started, navTicket;
     private final Set<String> previousRead = new HashSet<>();
     private boolean generating;
@@ -79,6 +83,7 @@ final class ConversationExtras {
         swipe = autoRead = watching = tracking = consumed = navigating = false;
         navTicket++;
         pendingDirection = 0;
+        currentTitle = null;
         resetRead();
     }
 
@@ -170,8 +175,32 @@ final class ConversationExtras {
         return 0;
     }
 
+    private static List<View> roots(Activity a) {
+        List<View> result = new ArrayList<>();
+        View main = a.getWindow().getDecorView();
+        if (main.isAttachedToWindow() && main.isShown()) result.add(main);
+        // Public Android API: only windows in this process, with the same activity token.
+        try {
+            for (View root : WindowInspector.getGlobalWindowViews()) {
+                if (root == main || !root.isAttachedToWindow() || !root.isShown()
+                        || root.getApplicationWindowToken() == null
+                        || !root.getApplicationWindowToken().equals(main.getApplicationWindowToken())
+                        || !(root.getLayoutParams() instanceof WindowManager.LayoutParams)) continue;
+                int type = ((WindowManager.LayoutParams)root.getLayoutParams()).type;
+                if (type >= WindowManager.LayoutParams.FIRST_SUB_WINDOW
+                        && type <= WindowManager.LayoutParams.LAST_SUB_WINDOW) result.add(root);
+            }
+        } catch (RuntimeException | LinkageError error) {
+            android.util.Log.w("ConversationExtras", "Attached window enumeration unavailable: " + error.getClass().getSimpleName());
+        }
+        return result;
+    }
+
     private boolean active(Activity a) {
-        return activity == a && a != null && !a.isFinishing() && !a.isDestroyed() && a.hasWindowFocus();
+        if (activity != a || a == null || a.isFinishing() || a.isDestroyed()) return false;
+        if (a.hasWindowFocus()) return true;
+        for (View root : roots(a)) if (root.hasWindowFocus()) return true;
+        return false;
     }
 
     private void navigate(Activity a, int direction) {
@@ -179,7 +208,11 @@ final class ConversationExtras {
         try {
             List<Node> nodes = snapshot(a, "swipe");
             if (hasDraftOrGeneration(nodes)) { notice(a, "Finish the response or save your draft first."); return; }
-            if (selectNeighbor(a, nodes, direction)) return;
+            currentTitle = findToolbarTitle(a, nodes);
+            if (hasHistory(nodes)) {
+                if (!selectNeighbor(a, nodes, direction)) notice(a, "No verified adjacent chat in the visible history.");
+                return;
+            }
             Node menu = menuControl(nodes);
             boolean clicked = menu != null && activateMenu(a, nodes, menu);
             android.util.Log.i("ConversationExtras", "Sidebar lookup: found=" + (menu != null) + "; actionAccepted=" + clicked);
@@ -198,8 +231,8 @@ final class ConversationExtras {
         try {
             List<Node> nodes = snapshot(a, "sidebar");
             if (selectNeighbor(a, nodes, direction)) { navigating = false; return; }
-            if (attempt < 2) {
-                handler.postDelayed(() -> finishNavigation(a, direction, ticket, attempt+1), 300);
+            if (attempt < 5) {
+                handler.postDelayed(() -> finishNavigation(a, direction, ticket, attempt+1), 350);
                 return;
             }
         } catch (RuntimeException ignored) {}
@@ -263,26 +296,95 @@ final class ConversationExtras {
         }
     }
 
+    private static Node parentOf(List<Node> nodes, Node child) {
+        for (Node n : nodes) if (n.view == child.view && n.provider == child.provider
+                && n.root == child.root && n.id == child.parent && n.id != child.id) return n;
+        return null;
+    }
+
+    private static Node clickAncestor(List<Node> nodes, Node label) {
+        Node n = label;
+        for (int i=0; n!=null && i<6; i++) {
+            if (n.clickable) return n;
+            Node parent = parentOf(nodes,n);
+            if (parent == null || !parent.bounds.contains(label.bounds)
+                    || parent.bounds.height() > Math.max(label.bounds.height()*4L, 1L)) return null;
+            n = parent;
+        }
+        return null;
+    }
+
+    private static boolean isHeading(Node n, String label) {
+        return !n.clickable && matches(n.label,label);
+    }
+
+    private static boolean hasHistory(List<Node> nodes) {
+        for (Node n:nodes) if (n.attached && isHeading(n,"chats")) return true;
+        return false;
+    }
+
+    private static String findToolbarTitle(Activity a,List<Node> nodes) {
+        float d=a.getResources().getDisplayMetrics().density;
+        int width=a.getWindow().getDecorView().getWidth();
+        String title=null;
+        for (Node n:nodes) {
+            if (n.attached || n.text.isEmpty() || n.editable || n.bounds.isEmpty()
+                    || n.bounds.centerY()>160*d || n.bounds.centerX()<width*.22f
+                    || n.bounds.centerX()>width*.78f || n.bounds.height()>64*d
+                    || !safeControl(n.text).isEmpty()) continue;
+            if (title!=null && !title.equals(n.label)) return null;
+            title=n.label;
+        }
+        return title;
+    }
+
     private boolean selectNeighbor(Activity a, List<Node> nodes, int direction) {
-        Node selected = null;
-        for (Node n : nodes) {
-            if (n.selected && n.clickable && n.item && !n.label.isEmpty()) {
-                if (selected != null) return false;
-                selected = n;
+        Node heading=null;
+        for (Node n:nodes) if (n.attached && isHeading(n,"chats")) {
+            if (heading!=null) return false;
+            heading=n;
+        }
+        if (heading==null) return false;
+        // Only visible rows BELOW the Chats heading in the attached sidebar.
+        // Pinned, Home, Dot and More above the heading are never candidates.
+        List<Node> rows=new ArrayList<>();
+        java.util.Map<Node,String> titles=new java.util.HashMap<>();
+        float d=a.getResources().getDisplayMetrics().density;
+        int bottom=heading.root.getHeight();
+        int[] origin=new int[2]; heading.root.getLocationOnScreen(origin);
+        bottom+=origin[1];
+        for (Node n:nodes) {
+            if (n.root!=heading.root || n.text.isEmpty() || n.editable || n.bounds.isEmpty()
+                    || n.bounds.top<heading.bounds.bottom || n.bounds.bottom>bottom-52*d
+                    || matches(n.label,"see all","new","search","settings","pinned","chats")) continue;
+            Node action=clickAncestor(nodes,n);
+            if (action==null || action.bounds.height()>96*d || action.bounds.width()<96*d
+                    || action.bounds.top<heading.bounds.bottom || action.bounds.bottom>bottom-52*d) continue;
+            String old=titles.get(action);
+            if (old!=null && !old.equals(n.label)) { titles.put(action,""); continue; }
+            if (!titles.containsKey(action)) { rows.add(action); titles.put(action,n.label); }
+        }
+        rows.removeIf(n -> titles.get(n).isEmpty());
+        rows.sort((x,y)->Integer.compare(x.bounds.centerY(),y.bounds.centerY()));
+        int selected=-1, selectedCount=0;
+        for (int i=0;i<rows.size();i++) {
+            Node row=rows.get(i);
+            boolean marked=row.selected;
+            for (Node child:nodes) if (child.selected && child.root==row.root
+                    && clickAncestor(nodes,child)==row) marked=true;
+            if (marked) { selected=i; selectedCount++; }
+        }
+        if (selectedCount==0 && currentTitle!=null) {
+            for (int i=0;i<rows.size();i++) if (currentTitle.equals(titles.get(rows.get(i)))) {
+                selected=i; selectedCount++;
             }
         }
-        if (selected == null) return false;
-        Node neighbor = null;
-        for (Node n : nodes) {
-            if (n.parent == selected.parent && n.provider == selected.provider
-                    && n.clickable && n.item && n.row == selected.row + direction
-                    && !n.label.isEmpty() && !n.selected) {
-                if (neighbor != null) return false;
-                neighbor = n;
-            }
-        }
-        if (neighbor == null || !neighbor.click()) return false;
-        android.util.Log.i("ConversationExtras", "Adjacent conversation action accepted");
+        android.util.Log.i("ConversationExtras","History rows="+rows.size()+"; currentMatches="+selectedCount
+                +"; currentIndex="+selected+"; direction="+direction);
+        if (selectedCount!=1 || selected+direction<0 || selected+direction>=rows.size()) return false;
+        Node target=rows.get(selected+direction);
+        if (target==rows.get(selected) || !target.click()) return false;
+        android.util.Log.i("ConversationExtras","Adjacent conversation action accepted");
         resetRead();
         a.getWindow().getDecorView().performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
         return true;
@@ -296,7 +398,13 @@ final class ConversationExtras {
     private final Runnable poll = new Runnable() {
         @Override public void run() {
             if (!watching || activity == null) return;
-            try { if (active(activity) && !navigating) inspectRead(snapshot(activity, "poll")); else resetRead(); }
+            try {
+                if (active(activity) && !navigating) {
+                    List<Node> nodes = snapshot(activity,"poll");
+                    if (hasHistory(nodes) || roots(activity).size()>1) resetRead();
+                    else inspectRead(nodes);
+                } else resetRead();
+            }
             catch (RuntimeException error) { android.util.Log.w("ConversationExtras", "Playback inspection failed: " + error.getClass().getSimpleName()); resetRead(); }
             if (watching) handler.postDelayed(this, 600);
         }
@@ -312,7 +420,14 @@ final class ConversationExtras {
         List<Node> reads = new ArrayList<>();
         for (Node n : nodes) {
             if (stop(n)) busy = true;
-            if (n.readAction != 0) reads.add(n);
+            if (n.readAction != 0 && !reads.contains(n)) reads.add(n);
+            else if (matches(n.control,READ_LABELS)) {
+                Node parent=clickAncestor(nodes,n);
+                if (parent!=null && parent.readAction==0 && !reads.contains(parent)) {
+                    parent.readAction=AccessibilityNodeInfo.ACTION_CLICK;
+                    reads.add(parent);
+                }
+            }
         }
         if (busy) {
             if (!generating) {
@@ -339,7 +454,7 @@ final class ConversationExtras {
     }
 
     private static boolean stop(Node n) {
-        return matches(n.label, "stop generating", "stop generation", "stop response", "stop streaming");
+        return matches(n.label, "stop generating", "stop generation", "stop response", "stop streaming", "stop responding", "stop generating response");
     }
 
     private static Node unique(List<Node> nodes, String... names) {
@@ -364,12 +479,16 @@ final class ConversationExtras {
     private static final class Node {
         final View view;
         final AccessibilityNodeProvider provider;
-        final int id, parent, row, readAction;
+        final int id, parent, row;
+        int readAction;
+        final View root;
+        final boolean attached;
         final boolean item, selected, clickable, editable, enabled;
         final String label, text, control, actions;
         final Rect bounds = new Rect();
-        Node(View view, AccessibilityNodeProvider p, int id, int parent, AccessibilityNodeInfo info) {
+        Node(View view, AccessibilityNodeProvider p, int id, int parent, AccessibilityNodeInfo info, View root, boolean attached) {
             this.view = view; provider = p; this.id = id; this.parent = parent;
+            this.root=root; this.attached=attached;
             text = ConversationExtras.text(info.getText());
             String desc = ConversationExtras.text(info.getContentDescription());
             label = (desc.isEmpty() ? text : desc).toLowerCase(Locale.ROOT);
@@ -386,9 +505,9 @@ final class ConversationExtras {
             editable = info.isEditable();
             AccessibilityNodeInfo.CollectionItemInfo ci = info.getCollectionItemInfo();
             item = ci != null; row = ci == null ? -1 : ci.getRowIndex();
-            int action = clickable && matches(label, "read aloud", "read response aloud") ? AccessibilityNodeInfo.ACTION_CLICK : 0;
+            int action = clickable && matches(label, READ_LABELS) ? AccessibilityNodeInfo.ACTION_CLICK : 0;
             for (AccessibilityNodeInfo.AccessibilityAction ac : info.getActionList())
-                if (matches(ConversationExtras.text(ac.getLabel()).toLowerCase(Locale.ROOT), "read aloud", "read response aloud"))
+                if (matches(ConversationExtras.text(ac.getLabel()).toLowerCase(Locale.ROOT), READ_LABELS))
                     action = ac.getId();
             readAction = info.isEnabled() ? action : 0;
         }
@@ -407,12 +526,14 @@ final class ConversationExtras {
         String v = raw.toLowerCase(Locale.ROOT).trim();
         if (v.length() > 64) return "";
         if (v.matches("(open|close|show|hide|toggle|expand|collapse) (the )?(sidebar|menu|navigation menu|drawer|chat history|history)")
-                || v.matches("(sidebar|menu|navigation|navigation menu|drawer|chat history|history|new chat|search chats|search|more|more options|options|read aloud|read response aloud|stop|stop generating|stop generation|stop response|stop streaming|stop responding|send|send message|copy|copy response|good response|bad response|thumbs up|thumbs down|regenerate|retry|voice mode|start voice mode|microphone|dictate|chatgpt|back|play|pause|stop reading|stop reading aloud)")) return v;
+                || v.matches("(sidebar|menu|navigation|navigation menu|drawer|chat history|history|new chat|search chats|search|more|more options|options|read aloud|read response aloud|read message aloud|listen to response|chats|pinned|stop|stop generating|stop generation|stop response|stop streaming|stop responding|send|send message|copy|copy response|good response|bad response|thumbs up|thumbs down|regenerate|retry|voice mode|start voice mode|microphone|dictate|chatgpt|back|play|pause|stop reading|stop reading aloud)")) return v;
         return "";
     }
 
     private static final class Scan {
-        int views, providers, virtual, visibleVirtual, children, resolved, nullNodes, hiddenNodes, clickable, rows, selected, stops, reads;
+        int views, providers, virtual, visibleVirtual, children, resolved, nullNodes, hiddenNodes, clickable, rows, selected, stops, reads, roots;
+        View root;
+        boolean attached;
         final StringBuilder controls = new StringBuilder();
         final StringBuilder structure = new StringBuilder();
     }
@@ -420,11 +541,18 @@ final class ConversationExtras {
     private List<Node> snapshot(Activity a, String reason) {
         List<Node> out = new ArrayList<>();
         Scan scan = new Scan();
-        walkView(a.getWindow().getDecorView(), out, scan);
+        List<View> windowRoots=roots(a);
+        scan.roots=windowRoots.size();
+        // Inspect attached roots first so a long main conversation cannot exhaust the scan budget.
+        for (int i=windowRoots.size()-1;i>=0;i--) {
+            scan.root=windowRoots.get(i);
+            scan.attached=scan.root!=a.getWindow().getDecorView();
+            walkView(scan.root,out,scan);
+        }
         for (Node n : out) {
             if (n.clickable) scan.clickable++;
             if (!"poll".equals(reason) && (n.item || n.selected || n.clickable || !n.control.isEmpty()) && scan.structure.length() < 2200) {
-                scan.structure.append("id=").append(n.id).append(" parent=").append(n.parent)
+                scan.structure.append(n.attached?"dialog ":"main ").append("id=").append(n.id).append(" parent=").append(n.parent)
                     .append(" row=").append(n.row).append(" selected=").append(n.selected)
                     .append(" click=").append(n.clickable).append(" enabled=").append(n.enabled)
                     .append(" bounds=").append(n.bounds.toShortString()).append(" textPresent=")
@@ -440,7 +568,7 @@ final class ConversationExtras {
                     .append(" actions=").append(n.actions).append("; ");
             }
         }
-        String report = "views=" + scan.views + " providers=" + scan.providers + " virtual=" + scan.virtual
+        String report = "roots="+scan.roots+" views=" + scan.views + " providers=" + scan.providers + " virtual=" + scan.virtual
                 + " visibleVirtual=" + scan.visibleVirtual + " children=" + scan.children + " resolved=" + scan.resolved
                 + " nullNodes=" + scan.nullNodes + " hiddenNodes=" + scan.hiddenNodes + " nodes=" + out.size()
                 + " clickable=" + scan.clickable + " rows=" + scan.rows + " selected=" + scan.selected
@@ -466,7 +594,7 @@ final class ConversationExtras {
         }
         AccessibilityNodeInfo info = v.createAccessibilityNodeInfo();
         if (info != null) {
-            try { if (info.isVisibleToUser()) out.add(new Node(v, null, View.NO_ID, Integer.MIN_VALUE, info)); }
+            try { if (info.isVisibleToUser()) out.add(new Node(v, null, View.NO_ID, Integer.MIN_VALUE, info, scan.root, scan.attached)); }
             finally { info.recycle(); }
         }
         if (v instanceof ViewGroup) {
@@ -482,7 +610,7 @@ final class ConversationExtras {
         if (info == null) { scan.nullNodes++; return; }
         scan.virtual++;
         try {
-            if (info.isVisibleToUser()) { scan.visibleVirtual++; out.add(new Node(v, p, id, parent, info)); }
+            if (info.isVisibleToUser()) { scan.visibleVirtual++; out.add(new Node(v, p, id, parent, info, scan.root, scan.attached)); }
             else scan.hiddenNodes++;
             scan.children += info.getChildCount();
             for (int i=0; i<info.getChildCount(); i++) {
