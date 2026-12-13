@@ -162,13 +162,15 @@ final class ConversationExtras {
             float dx = (e.getX(0) + e.getX(1)) / 2 - startX;
             float dy = (e.getY(0) + e.getY(1)) / 2 - startY;
             float d = a.getResources().getDisplayMetrics().density;
-            if (SystemClock.uptimeMillis() - started > 900 || Math.abs(dy) > 65*d) tracking = false;
-            else if (Math.abs(dx) >= 105*d && Math.abs(dx) > 2*Math.abs(dy)) {
-                tracking = false; consumed = true;
-                final int direction = dx < 0 ? 1 : -1;
-                android.util.Log.i("ConversationExtras", "Two-finger swipe recognized: " + direction);
-                pendingDirection = direction;
-                return 1;
+            if (ChatNavigation.gestureAborted(SystemClock.uptimeMillis() - started, dy, d)) tracking = false;
+            else {
+                final int direction = ChatNavigation.direction(dx, dy, d);
+                if (direction != ChatNavigation.NONE) {
+                    tracking = false; consumed = true;
+                    android.util.Log.i("ConversationExtras", "Two-finger swipe recognized: " + direction);
+                    pendingDirection = direction;
+                    return 1;
+                }
             }
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP
                 || action == MotionEvent.ACTION_CANCEL || e.getPointerCount() > 2) tracking = false;
@@ -381,8 +383,9 @@ final class ConversationExtras {
         }
         android.util.Log.i("ConversationExtras","History rows="+rows.size()+"; currentMatches="+selectedCount
                 +"; currentIndex="+selected+"; direction="+direction);
-        if (selectedCount!=1 || selected+direction<0 || selected+direction>=rows.size()) return false;
-        Node target=rows.get(selected+direction);
+        Integer index=ChatNavigation.neighbor(rows.size(),selected,selectedCount,direction);
+        if (index==null) return false;
+        Node target=rows.get(index);
         if (target==rows.get(selected) || !target.click()) return false;
         android.util.Log.i("ConversationExtras","Adjacent conversation action accepted");
         resetRead();
@@ -441,14 +444,14 @@ final class ConversationExtras {
         if (!generating) return;
         if (finishedAt == 0) finishedAt = SystemClock.uptimeMillis();
         if (SystemClock.uptimeMillis() - finishedAt > 6000) { resetRead(); return; }
-        Node next = null;
-        for (Node n : reads) if (!previousRead.contains(n.key())) {
-            if (next != null) return; // ambiguous: never read an arbitrary message
-            next = n;
-        }
-        if (next == null) { candidate = null; stableCount = 0; return; }
+        List<String> keys = new ArrayList<>(reads.size());
+        for (Node n : reads) keys.add(n.key());
+        int picked = ChatNavigation.pickFresh(keys, previousRead);
+        // Ambiguous or empty: never read an arbitrary message.
+        if (picked < 0) { candidate = null; stableCount = 0; return; }
+        Node next = reads.get(picked);
         if (!next.key().equals(candidate)) { candidate = next.key(); stableCount = 1; return; }
-        if (++stableCount < 3) return;
+        if (++stableCount < ChatNavigation.STABLE_READS) return;
         resetRead();
         android.util.Log.i("ConversationExtras", "Native read aloud action accepted=" + next.perform(next.readAction));
     }
