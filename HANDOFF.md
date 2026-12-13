@@ -61,9 +61,7 @@ confirm or deny installation either. Package state must be read from a privilege
 ## 4. Build vs runtime status
 
 - Source/tests: committed and green (see above).
-- Runtime behaviour (swipe nav, auto-read): **never measured on device.** Both the nav
-  `currentMatches=0` and the read-aloud `stop=0 read=0` numbers came from runs that did not
-  touch a real ChatGPT UI, so neither is a reproducible result yet.
+- Runtime behaviour: **measured on the physical device independently of AH, via GPT Debug.** en9 (70) on ChatGPT build 2634222 reported roots=2, History rows=9, currentMatches=0, currentIndex=-1, stop=0, read=0 (Dec 12, 16:47 EST). Physical two-finger swipe recognition and sidebar opening are verified; adjacent selection and automatic playback are not. The absence of stop/read controls in sampled snapshots does not prove the native controls never exist.
 
 ## 5. Blocker: no working privileged execution backend
 
@@ -112,3 +110,13 @@ Verification command to run once a privileged shell exists:
 - Do not download SDKs or APKs, do not reinstall ChatGPT, do not rebuild without a code change,
   do not repeat the completed audits or the completed `ChatNavigationTest` verification.
 - Preserve existing UI and settings; no refactors or reverts of committed work.
+
+## 8. Dec 13 device ANR evidence and current priorities
+
+- User restored AH project root permission. Do not repeat SDK discovery or Shizuku recovery absent new evidence.
+- en10 source at 9c2cde269c4cc1aced742fb3a64b17d3ad6bc487 ports the 2634222 mapping; source compilation/test pass reported at 1544297. The 3db3340 refactor did not change current-conversation identification or the generation transition itself.
+- AH subsequently edited ten files (including FlowModule, ConversationExtras, build.py and synthetic gesture test tools) and reportedly rebuilt/installed locally. Those edits are not present on the remote conversation-extras branch as of this review. Preserve them separately for inspection, do not merge unreviewed input interception. User reports swipe recognized but still no verified adjacent chat, with ANR popups. Avoid further synthetic gesture experiments.
+- GPT Debug log b698c97a50da85e5, Dec 13: two MotionEvent 5000ms input timeouts at 09:22:47 and 09:36:05 EST. Per-touch instrumentation logs every ACTION_MOVE even when swipe=false; remove before any release. This is not established as the ANR cause.
+- GPT Debug trace 38fe7bdf2548f46d: 09:36 main thread Runnable, Compose drawing stack through fko0.d/a, i0b0.c, NodeCoordinator.i1/j1, otg0.b and GlassHooks.lambda$new$4 at line 249 (chain.proceed). This implicates an active rendering path but does not prove recursive hooks or establish exact causality. The 09:22 main thread is in nativePollOnce/vsync and is inconclusive. The existing remote GlassHooks.java contains the same draw interception at lines 242–250, predating AH's recent local experiments.
+- Existing settings evidence Dec 12: performance_mode=false, high_refresh_rate=false, sensor_tilt=true, liquid_glass_independent=true, glass_enabled=false (intentional fallback setting for Apple Liquid Clear). First isolate with both extras disabled, Performance mode enabled, High refresh rate off and Sensor tilt off; restart ChatGPT, test ordinary scrolling and manual sidebar opening. If ANRs persist, temporarily disable Liquid Glass independently to compare. No source renderer changes until isolation evidence; no claim this resolves ANRs.
+- Stability is the next release gate. Keep the proven Activity.dispatchTouchEvent gesture path as baseline; no raw input hooks unless justified by actual physical-device evidence. Prioritize real conversation identity and completion callback rather than synthetic swipes or broad accessibility scans. Preserve the visual renderer; any performance changes must be validated. No GitHub Actions or incremental APK build.
