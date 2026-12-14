@@ -101,6 +101,8 @@ public final class FlowModule extends XposedModule {
         if (!"com.openai.chatgpt".equals(param.getPackageName()) || !installed.compareAndSet(false, true)) return;
         conversationExtras.setRemoteSource(() -> getRemotePreferences("conversation_extras"));
         installConversationExtras();
+        try { NativeSidebarHooks.install(this,param.getClassLoader(),conversationExtras); }
+        catch(Throwable error){logOnce("Native sidebar mapping unavailable",error);}
         // Style selection is process-scoped: restart ChatGPT after changing it.
         int style=AppearanceStyle.GLASS; boolean dynamic=true;
         try {

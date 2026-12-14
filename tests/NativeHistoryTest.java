@@ -1,0 +1,26 @@
+package app.chatgpt.flow;
+import java.util.Arrays;
+final class NativeHistoryTest {
+    static void check(boolean b){if(!b)throw new AssertionError();}
+    public static void main(String[] args){
+        NativeHistory h=new NativeHistory();
+        h.observe("current","id1","First",false);
+        h.observe("current","id2","Second",true);
+        h.observe("current","id3","Third",false);
+        check(h.selectedIndex(Arrays.asList("id1","id2","id3"))==1);
+        check("id2".equals(h.idFor("second",null)));
+        h.observe("current","id4","Second",false);
+        check(h.idFor("second",null)==null);
+        check("id2".equals(h.idFor("second","SidebarConversation_id2")));
+        check(h.selectedIndex(Arrays.asList("id2","id2"))==-1);
+        h.observe("newcurrent","id5","Other",true);
+        check(h.selectedId()==null);
+        h.clear();check(!h.observed());
+        h.observe("current","id1","First",true);
+        h.observe("current","id2","Second",true);
+        check(h.selectedId()==null);
+        h.clear();h.observe(null,null,null,false);
+        check(h.observed() && h.selectedId()==null);
+        System.out.println("NativeHistoryTest: all checks passed");
+    }
+}

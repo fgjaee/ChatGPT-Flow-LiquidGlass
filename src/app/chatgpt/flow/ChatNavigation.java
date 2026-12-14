@@ -13,9 +13,9 @@ import java.util.Set;
 final class ChatNavigation {
     private ChatNavigation() {}
 
-    /** Swipe direction meaning "next (newer) conversation"; swiping left moves forward. */
+    /** Swipe direction meaning "next (older) conversation"; swiping left moves forward. */
     static final int NEXT = 1;
-    /** Swipe direction meaning "previous (older) conversation". */
+    /** Swipe direction meaning "previous (newer) conversation". */
     static final int PREVIOUS = -1;
     /** A two-finger gesture that belongs to someone else. */
     static final int NONE = 0;

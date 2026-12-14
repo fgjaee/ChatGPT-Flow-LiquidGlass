@@ -35,6 +35,15 @@ final class ConversationExtras {
     private int pendingDirection;
     private boolean synthesizing;
     private String currentTitle;
+    private final NativeHistory nativeHistory=new NativeHistory();
+    private boolean captureNativeHistory;
+    private int hostBuild;
+    boolean capturingNativeHistory(){return hostBuild==2634222 && activity!=null && swipe && captureNativeHistory;}
+    void observeNativeHistory(String current,String id,String title,boolean selected){
+        if(capturingNativeHistory())nativeHistory.observe(current,id,title,selected);
+    }
+    void rejectNativeHistory(){if(capturingNativeHistory())nativeHistory.observe(null,null,null,false);}
+    private void clearNativeHistory(){captureNativeHistory=false;nativeHistory.clear();}
     private static final String[] READ_LABELS = {"read aloud", "read response aloud", "read message aloud", "listen to response"};
     private long started, navTicket;
     private final Set<String> previousRead = new HashSet<>();
@@ -59,6 +68,8 @@ final class ConversationExtras {
         if (activity == a && observer != null) return;
         pause();
         activity = a;
+        try {hostBuild=a.getPackageManager().getPackageInfo("com.openai.chatgpt",0).versionCode;}
+        catch(Exception ignored){hostBuild=0;}
         observer = new ContentObserver(handler) {
             @Override public void onChange(boolean self) { refresh(); }
         };
@@ -84,6 +95,7 @@ final class ConversationExtras {
         navTicket++;
         pendingDirection = 0;
         currentTitle = null;
+        clearNativeHistory();hostBuild=0;
         resetRead();
     }
 
@@ -126,7 +138,7 @@ final class ConversationExtras {
             lastSettingsReport = report;
         }
         swipe = s;
-        if (!swipe) { tracking = false; navigating = false; navTicket++; }
+        if (!swipe) { tracking = false; navigating = false; navTicket++; clearNativeHistory(); }
         if (autoRead != r) resetRead();
         autoRead = r;
         handler.removeCallbacks(poll);
@@ -215,30 +227,32 @@ final class ConversationExtras {
                 if (!selectNeighbor(a, nodes, direction)) notice(a, "No verified adjacent chat in the visible history.");
                 return;
             }
+            nativeHistory.clear();captureNativeHistory=hostBuild==2634222;
             Node menu = menuControl(nodes);
             boolean clicked = menu != null && activateMenu(a, nodes, menu);
             android.util.Log.i("ConversationExtras", "Sidebar lookup: found=" + (menu != null) + "; actionAccepted=" + clicked);
             if (!clicked) {
-                notice(a, "Chat navigation unavailable on this screen."); return;
+                clearNativeHistory();notice(a, "Chat navigation unavailable on this screen."); return;
             }
             navigating = true;
             resetRead();
             final long ticket = ++navTicket;
             handler.postDelayed(() -> finishNavigation(a, direction, ticket, 0), 450);
-        } catch (RuntimeException e) { android.util.Log.w("ConversationExtras", "Navigation snapshot/action failed", e); notice(a, "Chat navigation unavailable."); }
+        } catch (RuntimeException e) { clearNativeHistory(); android.util.Log.w("ConversationExtras", "Navigation snapshot/action failed", e); notice(a, "Chat navigation unavailable."); }
     }
 
     private void finishNavigation(Activity a, int direction, long ticket, int attempt) {
-        if (ticket != navTicket || !active(a) || !swipe) { navigating = false; return; }
+        if (ticket != navTicket) return;
+        if (!active(a) || !swipe) { navigating = false; clearNativeHistory();return; }
         try {
             List<Node> nodes = snapshot(a, "sidebar");
-            if (selectNeighbor(a, nodes, direction)) { navigating = false; return; }
+            if (selectNeighbor(a, nodes, direction)) { navigating = false; clearNativeHistory();return; }
             if (attempt < 5) {
                 handler.postDelayed(() -> finishNavigation(a, direction, ticket, attempt+1), 350);
                 return;
             }
         } catch (RuntimeException ignored) {}
-        navigating = false;
+        navigating = false;clearNativeHistory();
         notice(a, "No verified adjacent chat in the visible history.");
     }
 
@@ -376,15 +390,33 @@ final class ConversationExtras {
                     && clickAncestor(nodes,child)==row) marked=true;
             if (marked) { selected=i; selectedCount++; }
         }
-        if (selectedCount==0 && currentTitle!=null) {
+        boolean nativeUsed=nativeHistory.observed();
+        List<String> nativeIds=new ArrayList<>();
+        if(nativeUsed){
+            for(Node row:rows){
+                String tag=row.resourceId;
+                if(tag==null || !tag.startsWith("SidebarConversation_")){
+                    for(Node child:nodes)if(child.root==row.root && child.resourceId!=null
+                            && child.resourceId.startsWith("SidebarConversation_") && clickAncestor(nodes,child)==row){
+                        tag=child.resourceId;break;
+                    }
+                }
+                nativeIds.add(nativeHistory.idFor(titles.get(row),tag));
+            }
+            selected=nativeHistory.selectedIndex(nativeIds);
+            selectedCount=selected<0?0:1;
+        }
+        if (!nativeUsed && selectedCount==0 && currentTitle!=null) {
             for (int i=0;i<rows.size();i++) if (currentTitle.equals(titles.get(rows.get(i)))) {
                 selected=i; selectedCount++;
             }
         }
         android.util.Log.i("ConversationExtras","History rows="+rows.size()+"; currentMatches="+selectedCount
-                +"; currentIndex="+selected+"; direction="+direction);
+                +"; currentIndex="+selected+"; direction="+direction+"; nativeIdentity="+nativeUsed);
         Integer index=ChatNavigation.neighbor(rows.size(),selected,selectedCount,direction);
         if (index==null) return false;
+        if(nativeUsed && (nativeIds.get(index)==null || nativeIds.get(index).equals(nativeIds.get(selected))
+                || java.util.Collections.frequency(nativeIds,nativeIds.get(index))!=1))return false;
         Node target=rows.get(index);
         if (target==rows.get(selected) || !target.click()) return false;
         android.util.Log.i("ConversationExtras","Adjacent conversation action accepted");
@@ -487,11 +519,12 @@ final class ConversationExtras {
         final View root;
         final boolean attached;
         final boolean item, selected, clickable, editable, enabled;
-        final String label, text, control, actions;
+        final String label, text, control, actions,resourceId;
         final Rect bounds = new Rect();
         Node(View view, AccessibilityNodeProvider p, int id, int parent, AccessibilityNodeInfo info, View root, boolean attached) {
             this.view = view; provider = p; this.id = id; this.parent = parent;
             this.root=root; this.attached=attached;
+            resourceId=info.getViewIdResourceName();
             text = ConversationExtras.text(info.getText());
             String desc = ConversationExtras.text(info.getContentDescription());
             label = (desc.isEmpty() ? text : desc).toLowerCase(Locale.ROOT);
