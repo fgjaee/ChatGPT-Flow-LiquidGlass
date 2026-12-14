@@ -16,24 +16,24 @@ public final class ConfigBackup {
     private static final String[] BOOL_KEYS = {
             "enabled", "glass_enabled", SettingsProvider.LIQUID_GLASS_PREF,
             "footer_frosted", "ime_compat", FlowModule.PERFORMANCE_MODE_KEY,
-            FlowModule.HIGH_REFRESH_KEY, GravityTilt.PREF_KEY, ConversationExtras.SWIPE, ConversationExtras.AUTO_READ
+            FlowModule.HIGH_REFRESH_KEY, GravityTilt.PREF_KEY, ConversationExtras.SWIPE, ConversationExtras.AUTO_READ, AppearanceStyle.DYNAMIC_KEY
     };
     private static final boolean[] BOOL_DEFAULTS = {
-            true, true, true, true, false, true, false, false, false, false
+            true, true, true, true, false, true, false, false, false, false, true
     };
 
     private static final String[] INT_KEYS = {
             "speed", "strength", "glass_blur", "glass_tint",
             ComposerOptics.TRANSPARENCY_KEY, ComposerOptics.REFRACTION_KEY,
-            ComposerOptics.DISPERSION_KEY, ComposerOptics.HIGHLIGHT_KEY
+            ComposerOptics.DISPERSION_KEY, ComposerOptics.HIGHLIGHT_KEY, AppearanceStyle.KEY, AppearanceStyle.TONE_KEY
     };
     private static final int[] INT_DEFAULTS = {
             55, 70, 22, 38,
             ComposerOptics.DEFAULT_TRANSPARENCY, ComposerOptics.DEFAULT_REFRACTION,
-            ComposerOptics.DEFAULT_DISPERSION, ComposerOptics.DEFAULT_HIGHLIGHT
+            ComposerOptics.DEFAULT_DISPERSION, ComposerOptics.DEFAULT_HIGHLIGHT, AppearanceStyle.GLASS, AppearanceStyle.SYSTEM
     };
-    private static final int[] INT_MIN = {1, 0, 0, 0, 0, 0, 0, 0};
-    private static final int[] INT_MAX = {100, 100, 60, 100, 100, 100, 100, 100};
+    private static final int[] INT_MIN = {1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    private static final int[] INT_MAX = {100, 100, 60, 100, 100, 100, 100, 100, 3, 2};
 
     private static final Pattern ENTRY_PATTERN = Pattern.compile(
             "\"([a-zA-Z0-9_]+)\"\\s*:\\s*(true|false|-?\\d+|\"[^\"]*\")");

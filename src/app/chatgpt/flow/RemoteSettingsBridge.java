@@ -61,6 +61,9 @@ final class RemoteSettingsBridge {
                 Log.i(TAG, "Native settings sync=" + ok + "; swipe=" + swipe + "; autoRead=" + read);
                 SharedPreferences.Editor visual = s.getRemotePreferences("visual_appearance").edit();
                 visual.putBoolean("enabled",p.getBoolean("enabled",true))
+                    .putInt(AppearanceStyle.KEY,AppearanceStyle.style(p.getInt(AppearanceStyle.KEY,AppearanceStyle.GLASS)))
+                    .putInt(AppearanceStyle.TONE_KEY,AppearanceStyle.tone(p.getInt(AppearanceStyle.TONE_KEY,AppearanceStyle.SYSTEM)))
+                    .putBoolean(AppearanceStyle.DYNAMIC_KEY,p.getBoolean(AppearanceStyle.DYNAMIC_KEY,true))
                     .putBoolean("ime_compat",p.getBoolean("ime_compat",false))
                     .putBoolean("glass_enabled",p.getBoolean("glass_enabled",true))
                     .putBoolean(SettingsProvider.LIQUID_GLASS_PREF,SettingsProvider.liquidGlassEnabled(p))

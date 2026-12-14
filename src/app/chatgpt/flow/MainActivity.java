@@ -56,7 +56,7 @@ public final class MainActivity extends Activity {
             ComposerOptics.TRANSPARENCY_KEY, ComposerOptics.REFRACTION_KEY,
             ComposerOptics.DISPERSION_KEY, ComposerOptics.HIGHLIGHT_KEY,
             FlowModule.PERFORMANCE_MODE_KEY, FlowModule.HIGH_REFRESH_KEY, GravityTilt.PREF_KEY,
-            ConversationExtras.SWIPE, ConversationExtras.AUTO_READ
+            ConversationExtras.SWIPE, ConversationExtras.AUTO_READ, AppearanceStyle.DYNAMIC_KEY
     );
     private static WeakReference<MainActivity> activeSettings = new WeakReference<>(null);
 
@@ -65,6 +65,8 @@ public final class MainActivity extends Activity {
     private final GravityTilt previewGravity = new GravityTilt();
     private Preview preview;
     private boolean dark;
+    private int interfaceStyle=AppearanceStyle.GLASS;
+    private boolean opticalStyle(){return interfaceStyle==AppearanceStyle.GLASS;}
     private int text, muted, background, surface, subtle, accent, accentSoft, line, okColor, warnColor;
     private FrameLayout pages;
     private ScrollView scroll;
@@ -87,24 +89,21 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        prefs = getSharedPreferences(SettingsProvider.PREFS, 0);
+        interfaceStyle=AppearanceStyle.style(prefs.getInt(AppearanceStyle.KEY,AppearanceStyle.GLASS));
+        dark = AppearanceStyle.dark(AppearanceStyle.tone(prefs.getInt(AppearanceStyle.TONE_KEY,AppearanceStyle.SYSTEM)),
+                (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES);
         int theme = getResources().getIdentifier(dark ? "Theme.Material.NoActionBar" : "Theme.Material.Light.NoActionBar", "style", "android");
         if (theme != 0) setTheme(theme);
-        prefs = getSharedPreferences(SettingsProvider.PREFS, 0);
         PreferenceMigration.importOnce(this, prefs);
         SettingsProvider.ensureClearDefaults(prefs);
         SettingsProvider.liquidGlassEnabled(prefs);
         RemoteSettingsBridge.start(prefs);
         readComposerOptics();
 
-        text = dark ? 0xfff2f3f7 : 0xff1b1d24;
-        muted = dark ? 0xffa4a9b8 : 0xff596070;
-        background = dark ? 0xff101114 : 0xfff4f6fa;
-        surface = dark ? 0xff1d1f25 : 0xffffffff;
-        subtle = dark ? 0xff282b34 : 0xfff1f3f8;
-        accent = dark ? 0xff62a8ff : 0xff1658e0;
-        accentSoft = dark ? 0xff2b354b : 0xffeaf0ff;
-        line = dark ? 0xff2b2e37 : 0xfff0f1f5;
+        AppearanceStyle.Colors colors=AndroidThemeColors.resolve(this,interfaceStyle,dark,prefs.getBoolean(AppearanceStyle.DYNAMIC_KEY,true));
+        text=colors.text;muted=colors.muted;background=colors.background;surface=colors.surface;
+        subtle=colors.subtle;accent=colors.accent;accentSoft=colors.accentSoft;line=colors.line;
         okColor = dark ? 0xff4ade80 : 0xff15803d;
         warnColor = dark ? 0xfffbbf24 : 0xffb45309;
         systemBars();
@@ -122,7 +121,7 @@ public final class MainActivity extends Activity {
         root.addView(pages, new FrameLayout.LayoutParams(-1, -1));
 
         liquidNav = new LiquidNavBar(this);
-        if (Build.VERSION.SDK_INT < 33) {
+        if (!opticalStyle() || Build.VERSION.SDK_INT < 33) {
             liquidNav.setBackground(round(surface, 30));
             navIndicator = new View(this);
             navIndicator.setBackground(round(accentSoft, 24));
@@ -289,7 +288,7 @@ public final class MainActivity extends Activity {
             navItems[i].setSelected(i == page);
             navItems[i].setContentDescription(new String[]{"Overview", "Appearance", "About"}[i] + (i == page ? ", current page" : ""));
         }
-        if (Build.VERSION.SDK_INT >= 33) {
+        if (opticalStyle() && Build.VERSION.SDK_INT >= 33) {
             for (int i = 0; i < 3; i++) {
                 navLabels[i].setTextColor(muted);
                 navIcons[i].color(muted);
@@ -448,7 +447,7 @@ public final class MainActivity extends Activity {
     }
 
     private void syncPreviewSensor() {
-        boolean wantSensor = Build.VERSION.SDK_INT >= 33
+        boolean wantSensor = opticalStyle() && Build.VERSION.SDK_INT >= 33
                 && prefs.getBoolean(GravityTilt.PREF_KEY, false)
                 && prefs.getBoolean(SettingsProvider.LIQUID_GLASS_PREF, true);
         previewGravity.update(this, wantSensor);
@@ -493,7 +492,7 @@ public final class MainActivity extends Activity {
         }
 
         @Override public boolean onInterceptTouchEvent(MotionEvent ev) {
-            if (Build.VERSION.SDK_INT < 33) return super.onInterceptTouchEvent(ev);
+            if (!opticalStyle() || Build.VERSION.SDK_INT < 33) return super.onInterceptTouchEvent(ev);
             int action = ev.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 downX = lastX = ev.getX();
@@ -511,7 +510,7 @@ public final class MainActivity extends Activity {
         }
 
         @Override public boolean onTouchEvent(MotionEvent ev) {
-            if (Build.VERSION.SDK_INT < 33) return super.onTouchEvent(ev);
+            if (!opticalStyle() || Build.VERSION.SDK_INT < 33) return super.onTouchEvent(ev);
             int action = ev.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 downX = lastX = ev.getX();
@@ -559,7 +558,7 @@ public final class MainActivity extends Activity {
 
         @Override protected void dispatchDraw(Canvas canvas) {
             if (capturing) return;
-            if (Build.VERSION.SDK_INT < 33 || !canvas.isHardwareAccelerated() || getWidth() <= 0 || getHeight() <= 0) {
+            if (!opticalStyle() || Build.VERSION.SDK_INT < 33 || !canvas.isHardwareAccelerated() || getWidth() <= 0 || getHeight() <= 0) {
                 super.dispatchDraw(canvas);
                 return;
             }
@@ -883,8 +882,9 @@ public final class MainActivity extends Activity {
     }
 
     private void appearance(LinearLayout parent) {
-        heading(parent, "Appearance", "Customize optics, 120 Hz rendering and dynamic highlights.");
-
+        heading(parent, "Appearance", "Choose your interface, colors and conversation features.");
+        stylePicker(parent);
+        if(opticalStyle()) {
         if (Build.VERSION.SDK_INT >= 33) {
             sectionLabel(parent, "Optical presets", "spark");
             LinearLayout presetGrid = column();
@@ -976,6 +976,7 @@ public final class MainActivity extends Activity {
         toggle(edges, "keyboard", "Remove dark keyboard overlay", "Experimental: extend the animated background beneath the keyboard. Close and reopen the keyboard after enabling.", "ime_compat", false);
         space(parent, 24);
 
+        } // Optical-only settings retain their saved values in other styles.
         sectionLabel(parent, "Conversation features (experimental)", "spark");
         note(parent, "Uses native Xposed remote settings. Check logcat tag ConversationExtras for connection and action status.");
         LinearLayout extras = card(parent);
@@ -996,6 +997,52 @@ public final class MainActivity extends Activity {
         backupRow.updateViewLayout(importBtn, impLp);
         parent.addView(backupRow);
         note(parent, "Copy JSON settings to back up or share without storage permission.");
+    }
+
+    private void stylePicker(LinearLayout parent) {
+        sectionLabel(parent,"Interface style","glass");
+        LinearLayout box=card(parent);
+        String[] descriptions={"Existing optical renderer","Soft grouped surfaces","Wallpaper-inspired tonal colors","Unmodified ChatGPT"};
+        for(int mode=0;mode<4;mode++){
+            final int choice=mode;
+            LinearLayout item=row();item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setPadding(dp(18),dp(14),dp(18),dp(14));
+            LinearLayout copy=column();
+            copy.addView(label(AppearanceStyle.name(choice),15,text,true));
+            space(copy,4);copy.addView(label(descriptions[choice],12,muted,false));
+            item.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+            if(choice==interfaceStyle)item.addView(label("Selected",12,accent,true));
+            item.setSelected(choice==interfaceStyle);item.setFocusable(true);
+            item.setOnClickListener(v->{if(choice!=interfaceStyle){
+                prefs.edit().putInt(AppearanceStyle.KEY,choice).apply();
+                refreshStyle("Style saved. Restart ChatGPT to apply.");
+            }});
+            box.addView(item);if(mode<3)divider(box);
+        }
+        space(parent,16);
+        sectionLabel(parent,"Color theme","shade");
+        LinearLayout tones=card(parent);LinearLayout options=row();options.setPadding(dp(8),dp(8),dp(8),dp(8));
+        String[] names={"System","Light","Dark"};
+        int current=AppearanceStyle.tone(prefs.getInt(AppearanceStyle.TONE_KEY,AppearanceStyle.SYSTEM));
+        for(int i=0;i<3;i++){
+            final int choice=i;TextView chip=label(names[i],13,i==current?accent:muted,true);
+            chip.setGravity(Gravity.CENTER);chip.setPadding(dp(6),dp(12),dp(6),dp(12));
+            chip.setBackground(round(i==current?accentSoft:surface,16));chip.setSelected(i==current);
+            chip.setFocusable(true);chip.setOnClickListener(v->{
+                prefs.edit().putInt(AppearanceStyle.TONE_KEY,choice).apply();refreshStyle("Settings theme applied");
+            });options.addView(chip,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        tones.addView(options);
+        if(interfaceStyle==AppearanceStyle.MATERIAL){
+            divider(tones);toggle(tones,"spark","Wallpaper colors","Use Android dynamic accent colors in supported surfaces. Restart ChatGPT after changing.",AppearanceStyle.DYNAMIC_KEY,true);
+        }
+        note(parent,"Light/dark controls this settings app. ChatGPT retains its own light/dark preference. Interface style and wallpaper color changes require a ChatGPT restart.");
+    }
+    private void refreshStyle(String message){
+        RemoteSettingsBridge.sync();
+        getContentResolver().notifyChange(SettingsProvider.URI,null);
+        Toast.makeText(this,message,Toast.LENGTH_SHORT).show();
+        recreate();
     }
 
     private void performanceModePicker(LinearLayout parent) {
@@ -1124,8 +1171,7 @@ public final class MainActivity extends Activity {
         readComposerOptics();
         syncPreviewSensor();
         getContentResolver().notifyChange(SettingsProvider.URI, null);
-        reloadAppearancePage();
-        Toast.makeText(this, "Settings imported and applied", Toast.LENGTH_SHORT).show();
+        refreshStyle("Settings imported. Restart ChatGPT if interface style changed.");
     }
 
     private void reloadAppearancePage() {
@@ -1287,6 +1333,7 @@ public final class MainActivity extends Activity {
         if (value instanceof Boolean) edit.putBoolean(key, (Boolean) value);
         else edit.putInt(key, (Integer) value);
         edit.apply();
+        if(key.equals(AppearanceStyle.DYNAMIC_KEY)){refreshStyle("Wallpaper colors saved. Restart ChatGPT to apply.");return;}
         if (key.equals(ComposerOptics.TRANSPARENCY_KEY) || key.equals(ComposerOptics.REFRACTION_KEY)
                 || key.equals(ComposerOptics.DISPERSION_KEY) || key.equals(ComposerOptics.HIGHLIGHT_KEY)) {
             readComposerOptics();
@@ -1459,7 +1506,7 @@ public final class MainActivity extends Activity {
 
     private LinearLayout card(LinearLayout parent) {
         LinearLayout card = column();
-        card.setBackground(round(surface, 24));
+        card.setBackground(round(surface, interfaceStyle==AppearanceStyle.MIUIX?26:24));
         parent.addView(card, new LinearLayout.LayoutParams(-1, -2));
         return card;
     }
@@ -1613,17 +1660,17 @@ public final class MainActivity extends Activity {
             clip.addRoundRect(bounds, dp(28), dp(28), Path.Direction.CW);
             canvas.clipPath(clip);
 
-            boolean on = prefs.getBoolean("enabled", true);
+            boolean on = opticalStyle() && prefs.getBoolean("enabled", true);
             int strength = prefs.getInt("strength", 70);
-            int base = dark ? 0xff1b1d24 : 0xfff8f9fc;
+            int base = opticalStyle() ? (dark ? 0xff1b1d24 : 0xfff8f9fc) : background;
             int speed = prefs.getInt("speed", 55);
             float density = getResources().getDisplayMetrics().density;
             int blurDp = prefs.getInt("glass_blur", 22);
             int tintPct = prefs.getInt("glass_tint", 38);
-            boolean frosted = prefs.getBoolean("glass_enabled", false);
+            boolean frosted = opticalStyle() && prefs.getBoolean("glass_enabled", false);
             boolean highFps = prefs.getBoolean(FlowModule.HIGH_REFRESH_KEY, false);
             boolean powerSave = !highFps && prefs.getBoolean(FlowModule.PERFORMANCE_MODE_KEY, true);
-            boolean liquid = Build.VERSION.SDK_INT >= 33
+            boolean liquid = opticalStyle() && Build.VERSION.SDK_INT >= 33
                     && prefs.getBoolean(SettingsProvider.LIQUID_GLASS_PREF, true);
             long time = SystemClock.uptimeMillis();
 
@@ -1687,13 +1734,13 @@ public final class MainActivity extends Activity {
                         renderer, getWidth(), getHeight(), base, base, speed, strength, time,
                         density, blurDp, tintPct, false, null, null, liquid ? GlassPolicy.INPUT : GlassPolicy.NONE,
                         p, tx, ty, fx, fy, composerOptics, frosted, powerSave, recorder)) {
-                    composerFallback.setColor(dark ? 0xff34343a : 0xfff6f6f6);
+                    composerFallback.setColor(opticalStyle() ? (dark ? 0xff34343a : 0xfff6f6f6) : surface);
                     canvas.drawRoundRect(composerBounds, radius, radius, composerFallback);
                 }
             }
             canvas.restoreToCount(save);
 
-            boolean activeAnim = sandboxPress.animating(time) || (tabAnim != null && tabAnim.isRunning());
+            boolean activeAnim = opticalStyle() && (sandboxPress.animating(time) || (tabAnim != null && tabAnim.isRunning()));
             if (hasWindowFocus() && getVisibility() == VISIBLE && (activeAnim || (on && strength > 0 && (!powerSave || highFps)))) {
                 if (activeAnim || highFps) postInvalidateOnAnimation();
                 else postInvalidateDelayed(60);

@@ -101,6 +101,22 @@ public final class FlowModule extends XposedModule {
         if (!"com.openai.chatgpt".equals(param.getPackageName()) || !installed.compareAndSet(false, true)) return;
         conversationExtras.setRemoteSource(() -> getRemotePreferences("conversation_extras"));
         installConversationExtras();
+        // Style selection is process-scoped: restart ChatGPT after changing it.
+        int style=AppearanceStyle.GLASS; boolean dynamic=true;
+        try {
+            android.content.SharedPreferences p=getRemotePreferences("visual_appearance");
+            if(p.getBoolean("initialized",false)) {
+                style=AppearanceStyle.style(p.getInt(AppearanceStyle.KEY,AppearanceStyle.GLASS));
+                dynamic=p.getBoolean(AppearanceStyle.DYNAMIC_KEY,true);
+            }
+        } catch(RuntimeException | LinkageError error){logOnce("Style preferences unavailable; retaining legacy appearance",error);}
+        if(style==AppearanceStyle.NATIVE){android.util.Log.i(TAG,"Native style; optical hooks not installed");return;}
+        if(AppearanceStyle.flat(style)){
+            try { new FlatThemeHooks(this,param.getClassLoader(),ComposeSymbols.select(param.getClassLoader()),style,dynamic);
+                android.util.Log.i(TAG,"Static style installed: "+AppearanceStyle.name(style));
+            }catch(Throwable error){logOnce("Static style unavailable; retaining native appearance",error);}
+            return;
+        }
         try {
             ClassLoader loader = param.getClassLoader();
             symbols = ComposeSymbols.select(loader);
