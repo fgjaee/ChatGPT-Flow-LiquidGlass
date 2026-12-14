@@ -13,9 +13,33 @@ final class NativeHistory {
         Row(String title,boolean selected){this.title=title;this.selected=selected;}
     }
     private final Map<String,Row> rows=new LinkedHashMap<>();
+    private final java.util.ArrayList<String> ordered=new java.util.ArrayList<>();
+    private boolean snapshot;
     private String current;
     private boolean invalid;
-    void clear(){rows.clear();current=null;invalid=false;}
+    void clear(){rows.clear();ordered.clear();snapshot=false;current=null;invalid=false;}
+    boolean hasOrder(){return snapshot&&!invalid&&current!=null;}
+    void beginOrder(){clear();snapshot=true;}
+    void addOrdered(String active,String id,String title,boolean selected){
+        if(id==null || ordered.contains(id)){invalid=true;return;}
+        observe(active,id,title,selected);
+        if(!invalid)ordered.add(id);
+    }
+    String adjacentId(int direction){
+        if(!hasOrder() || (direction!=1&&direction!=-1))return null;
+        String active=selectedId();if(active==null)return null;
+        int i=ordered.indexOf(active);if(i<0)return null;
+        int next=i+direction;
+        return next>=0&&next<ordered.size()?ordered.get(next):null;
+    }
+    int visibleNeighbor(List<String> visible,int direction){
+        String target=adjacentId(direction);if(target==null)return -1;
+        int result=-1;
+        for(int i=0;i<visible.size();i++)if(target.equals(visible.get(i))){
+            if(result>=0)return -1;result=i;
+        }
+        return result;
+    }
     boolean observed(){return current!=null || invalid;}
     void observe(String active,String id,String title,boolean selected){
         if(active==null || active.isEmpty() || id==null || id.isEmpty()){invalid=true;return;}

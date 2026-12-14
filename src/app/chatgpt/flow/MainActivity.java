@@ -1024,10 +1024,13 @@ public final class MainActivity extends Activity {
             final int choice=mode;
             LinearLayout item=row();item.setGravity(Gravity.CENTER_VERTICAL);
             item.setPadding(dp(18),dp(14),dp(18),dp(14));
+            item.addView(styleSwatch(choice),new LinearLayout.LayoutParams(dp(46),dp(46)));
             LinearLayout copy=column();
             copy.addView(label(AppearanceStyle.name(choice),15,text,true));
             space(copy,4);copy.addView(label(descriptions[choice],12,muted,false));
-            item.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+            LinearLayout.LayoutParams copyParams=new LinearLayout.LayoutParams(0,-2,1);
+            copyParams.leftMargin=dp(12);copyParams.rightMargin=dp(8);
+            item.addView(copy,copyParams);
             if(choice==interfaceStyle)item.addView(label("Selected",12,accent,true));
             item.setSelected(choice==interfaceStyle);item.setFocusable(true);
             item.setOnClickListener(v->{if(choice!=interfaceStyle){
@@ -1054,7 +1057,57 @@ public final class MainActivity extends Activity {
             divider(tones);toggle(tones,"spark","Wallpaper colors","Use Android dynamic accent colors in supported surfaces. Restart ChatGPT after changing.",AppearanceStyle.DYNAMIC_KEY,true);
         }
         note(parent,"Light/dark controls this settings app. ChatGPT retains its own light/dark preference. Interface style and wallpaper color changes require a ChatGPT restart.");
+        if(!opticalStyle())themeSample(parent);
     }
+    private View styleSwatch(int style){
+        AppearanceStyle.Colors c=AndroidThemeColors.resolve(this,style,dark,prefs.getBoolean(AppearanceStyle.DYNAMIC_KEY,true));
+        LinearLayout swatch=column();swatch.setPadding(dp(6),dp(6),dp(6),dp(6));
+        swatch.setBackground(round(c.background,13));
+        View header=new View(this);header.setBackground(round(c.accentSoft,5));
+        swatch.addView(header,new LinearLayout.LayoutParams(-1,dp(9)));
+        space(swatch,4);
+        View bubble=new View(this);bubble.setBackground(round(c.surface,5));
+        LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(dp(23),dp(10));right.gravity=Gravity.END;
+        swatch.addView(bubble,right);
+        space(swatch,3);
+        View bar=new View(this);bar.setBackground(round(c.accent,3));
+        swatch.addView(bar,new LinearLayout.LayoutParams(dp(15),dp(4)));
+        return swatch;
+    }
+
+    /** Static sample of the selected palette, not a captured ChatGPT screen. */
+    private void themeSample(LinearLayout parent){
+        sectionLabel(parent,"Interface preview","glass");
+        AppearanceStyle.Colors c=AndroidThemeColors.resolve(this,interfaceStyle,dark,prefs.getBoolean(AppearanceStyle.DYNAMIC_KEY,true));
+        int radius=interfaceStyle==AppearanceStyle.MIUIX?24:18;
+        LinearLayout sample=column();sample.setPadding(dp(14),dp(14),dp(14),dp(14));
+        sample.setBackground(round(c.background,28));
+        LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);
+        Icon menu=new Icon("menu",c.accent);
+        menu.setPadding(dp(8),dp(8),dp(8),dp(8));menu.setBackground(round(c.accentSoft,14));
+        top.addView(menu,new LinearLayout.LayoutParams(dp(38),dp(38)));
+        TextView title=label("ChatGPT",17,c.text,true);title.setGravity(Gravity.CENTER);
+        top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        Icon more=new Icon("spark",c.accent);
+        more.setPadding(dp(8),dp(8),dp(8),dp(8));more.setBackground(round(c.surface,14));
+        top.addView(more,new LinearLayout.LayoutParams(dp(38),dp(38)));
+        sample.addView(top);space(sample,18);
+        TextView prompt=label("A fresh look for every chat.",13,c.text,false);
+        prompt.setPadding(dp(14),dp(12),dp(14),dp(12));prompt.setBackground(round(c.accentSoft,radius));
+        LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(-2,-2);right.gravity=Gravity.END;
+        sample.addView(prompt,right);space(sample,12);
+        TextView answer=label("Soft surfaces, readable text, and your favorite colors.",13,c.text,false);
+        answer.setPadding(dp(14),dp(12),dp(14),dp(12));answer.setBackground(round(c.surface,radius));
+        sample.addView(answer,new LinearLayout.LayoutParams(-1,-2));space(sample,15);
+        LinearLayout composer=row();composer.setGravity(Gravity.CENTER_VERTICAL);composer.setPadding(dp(12),dp(9),dp(9),dp(9));
+        composer.setBackground(round(c.surface,26));
+        composer.addView(label("Message ChatGPT",13,c.muted,false),new LinearLayout.LayoutParams(0,-2,1));
+        TextView send=label("↑",20,Palette.isDark(c.accent)?0xffffffff:0xff161616,true);
+        send.setGravity(Gravity.CENTER);send.setBackground(round(c.accent,20));composer.addView(send,new LinearLayout.LayoutParams(dp(34),dp(34)));
+        sample.addView(composer);parent.addView(sample,new LinearLayout.LayoutParams(-1,-2));
+        note(parent,"Palette preview. Actual ChatGPT component coverage depends on its supported build.");
+    }
+
     private void refreshStyle(String message){
         RemoteSettingsBridge.sync();
         getContentResolver().notifyChange(SettingsProvider.URI,null);
@@ -1553,10 +1606,12 @@ public final class MainActivity extends Activity {
     private GradientDrawable round(int color, int radius) { GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); return d; }
 
     private TextView action(LinearLayout parent, String title, Runnable click) {
-        TextView button = label(title, 15, 0xffffffff, true);
+        int normal=opticalStyle()?0xff2962f6:accent;
+        int pressed=opticalStyle()?0xff1b4ed8:Palette.blend(normal,background,.18f);
+        TextView button = label(title, 15, Palette.isDark(normal)?0xffffffff:0xff161616, true);
         button.setGravity(Gravity.CENTER);
         button.setPadding(dp(20), dp(17), dp(20), dp(17));
-        button.setBackground(buttonBackground(0xff2962f6, 0xff1b4ed8, 22));
+        button.setBackground(buttonBackground(normal,pressed,22));
         button.setOnClickListener(v -> click.run());
         button.setFocusable(true);
         parent.addView(button, new LinearLayout.LayoutParams(-1, -2));

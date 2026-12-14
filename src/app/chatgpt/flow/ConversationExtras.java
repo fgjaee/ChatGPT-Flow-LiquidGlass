@@ -42,8 +42,9 @@ final class ConversationExtras {
     private boolean captureNativeHistory;
     private int hostBuild;
     boolean capturingNativeHistory(){return hostBuild==2634222 && activity!=null && swipe && captureNativeHistory;}
-    void observeNativeHistory(String current,String id,String title,boolean selected){
-        if(capturingNativeHistory())nativeHistory.observe(current,id,title,selected);
+    void beginNativeOrder(){if(capturingNativeHistory())nativeHistory.beginOrder();}
+    void observeOrderedHistory(String current,String id,String title,boolean selected){
+        if(capturingNativeHistory())nativeHistory.addOrdered(current,id,title,selected);
     }
     void rejectNativeHistory(){if(capturingNativeHistory())nativeHistory.observe(null,null,null,false);}
     private void clearNativeHistory(){captureNativeHistory=false;nativeHistory.clear();}
@@ -229,6 +230,7 @@ final class ConversationExtras {
             if (hasDraftOrGeneration(nodes)) { notice(a, "Finish the response or save your draft first."); return; }
             currentTitle = findToolbarTitle(a, nodes);
             if (hasHistory(nodes)) {
+                clearNativeHistory();
                 if (!selectNeighbor(a, nodes, direction)) notice(a, "No verified adjacent chat in the visible history.");
                 return;
             }
@@ -290,6 +292,9 @@ final class ConversationExtras {
                     || parent.bounds.height() > menu.bounds.height()*3L) break;
             target = parent;
         }
+        // Exact native-list build uses only the existing semantic menu action.
+        // Older builds retain the legacy labeled-icon fallback.
+        if(hostBuild==2634222)return false;
         // Only tap the uniquely identified, enabled navigation icon, never a guessed coordinate.
         View decor = a.getWindow().getDecorView();
         int[] origin = new int[2];
@@ -360,6 +365,7 @@ final class ConversationExtras {
     }
 
     private boolean selectNeighbor(Activity a, List<Node> nodes, int direction) {
+        if(hostBuild==2634222 && !nativeHistory.hasOrder())return false;
         Node heading=null;
         for (Node n:nodes) if (n.attached && isHeading(n,"chats")) {
             if (heading!=null) return false;
@@ -395,7 +401,7 @@ final class ConversationExtras {
                     && clickAncestor(nodes,child)==row) marked=true;
             if (marked) { selected=i; selectedCount++; }
         }
-        boolean nativeUsed=nativeHistory.observed();
+        boolean nativeUsed=hostBuild==2634222 && nativeHistory.hasOrder();
         List<String> nativeIds=new ArrayList<>();
         if(nativeUsed){
             for(Node row:rows){
@@ -418,12 +424,16 @@ final class ConversationExtras {
         }
         android.util.Log.i("ConversationExtras","History rows="+rows.size()+"; currentMatches="+selectedCount
                 +"; currentIndex="+selected+"; direction="+direction+"; nativeIdentity="+nativeUsed);
-        Integer index=ChatNavigation.neighbor(rows.size(),selected,selectedCount,direction);
-        if (index==null) return false;
-        if(nativeUsed && (nativeIds.get(index)==null || nativeIds.get(index).equals(nativeIds.get(selected))
-                || java.util.Collections.frequency(nativeIds,nativeIds.get(index))!=1))return false;
-        Node target=rows.get(index);
-        if (target==rows.get(selected) || !target.click()) return false;
+        int targetIndex;
+        if(nativeUsed){
+            targetIndex=nativeHistory.visibleNeighbor(nativeIds,direction);
+        }else{
+            Integer legacy=ChatNavigation.neighbor(rows.size(),selected,selectedCount,direction);
+            targetIndex=legacy==null?-1:legacy;
+        }
+        if(targetIndex<0 || targetIndex>=rows.size() || targetIndex==selected)return false;
+        Node target=rows.get(targetIndex);
+        if (!target.click()) return false;
         android.util.Log.i("ConversationExtras","Adjacent conversation action accepted");
         resetRead();
         a.getWindow().getDecorView().performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);

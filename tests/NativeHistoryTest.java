@@ -21,6 +21,24 @@ final class NativeHistoryTest {
         check(h.selectedId()==null);
         h.clear();h.observe(null,null,null,false);
         check(h.observed() && h.selectedId()==null);
+        h.beginOrder();
+        h.addOrdered("a","id1","First",false);
+        h.addOrdered("a","id2","Second",true);
+        h.addOrdered("a","id3","Third",false);
+        h.addOrdered("a","id4","Fourth",false);
+        check(h.hasOrder());
+        check("id3".equals(h.adjacentId(1)));
+        check("id1".equals(h.adjacentId(-1)));
+        check(h.visibleNeighbor(Arrays.asList("id1","id3","id4"),1)==1);
+        check(h.visibleNeighbor(Arrays.asList("id2","id4"),1)==-1);
+        check(h.visibleNeighbor(Arrays.asList("id3","id3"),1)==-1);
+        check(h.adjacentId(2)==null);
+        h.addOrdered("a","id3","Third",false);
+        check(!h.hasOrder()&&h.adjacentId(1)==null);
+        h.beginOrder();
+        h.addOrdered("a","id1","First",true);
+        check(h.adjacentId(-1)==null);
+        h.clear();check(!h.hasOrder());
         System.out.println("NativeHistoryTest: all checks passed");
     }
 }
