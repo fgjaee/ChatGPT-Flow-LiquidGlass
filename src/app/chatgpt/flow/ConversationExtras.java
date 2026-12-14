@@ -12,6 +12,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.view.inspector.WindowInspector;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -37,6 +38,13 @@ final class ConversationExtras {
     private String currentTitle;
     private final NativeHistory nativeHistory=new NativeHistory();
     final NativeReadGate nativeReadGate=new NativeReadGate();
+    private Runnable sidebarInstaller,readInstaller;
+    private boolean sidebarAttempted,readAttempted;
+    void setNativeInstallers(Runnable sidebar,Runnable read){sidebarInstaller=sidebar;readInstaller=read;}
+    private ViewTreeObserver.OnWindowFocusChangeListener focusListener;
+    void registerNativeRowAction(String active,String id,Runnable action){
+        if(capturingNativeHistory())nativeHistory.registerAction(active,id,action);
+    }
     boolean nativeReadActive(){return hostBuild==2634222 && autoRead && activity!=null
             && activity.hasWindowFocus() && !activity.isFinishing() && !activity.isDestroyed() && !navigating && !captureNativeHistory;}
     private boolean captureNativeHistory;
@@ -74,6 +82,9 @@ final class ConversationExtras {
         activity = a;
         try {hostBuild=a.getPackageManager().getPackageInfo("com.openai.chatgpt",0).versionCode;}
         catch(Exception ignored){hostBuild=0;}
+        focusListener=focused->{if(!focused)resetRead();};
+        try{a.getWindow().getDecorView().getViewTreeObserver().addOnWindowFocusChangeListener(focusListener);}
+        catch(RuntimeException ignored){focusListener=null;}
         observer = new ContentObserver(handler) {
             @Override public void onChange(boolean self) { refresh(); }
         };
@@ -93,6 +104,11 @@ final class ConversationExtras {
             try { activity.getContentResolver().unregisterContentObserver(observer); }
             catch (RuntimeException ignored) {}
         }
+        if(activity!=null&&focusListener!=null)try{
+            ViewTreeObserver tree=activity.getWindow().getDecorView().getViewTreeObserver();
+            if(tree.isAlive())tree.removeOnWindowFocusChangeListener(focusListener);
+        }catch(RuntimeException ignored){}
+        focusListener=null;
         activity = null;
         observer = null;
         swipe = autoRead = watching = tracking = consumed = navigating = false;
@@ -145,6 +161,10 @@ final class ConversationExtras {
         if (!swipe) { tracking = false; navigating = false; navTicket++; clearNativeHistory(); }
         if (autoRead != r) resetRead();
         autoRead = r;
+        if(hostBuild==2634222){
+            if(swipe&&!sidebarAttempted&&sidebarInstaller!=null){sidebarAttempted=true;sidebarInstaller.run();}
+            if(autoRead&&!readAttempted&&readInstaller!=null){readAttempted=true;readInstaller.run();}
+        }
         handler.removeCallbacks(poll);
         // Known build uses only native callback observation; never guess a historical control.
         watching = autoRead && hostBuild!=2634222;
@@ -372,6 +392,15 @@ final class ConversationExtras {
             heading=n;
         }
         if (heading==null) return false;
+        if(hostBuild==2634222){
+            Runnable action=nativeHistory.takeAction(direction);
+            if(action!=null){
+                clearNativeHistory();resetRead();
+                try{action.run();android.util.Log.i("ConversationExtras","Native adjacent row callback dispatched");}
+                catch(RuntimeException error){android.util.Log.w("ConversationExtras","Native adjacent row callback failed",error);notice(a,"Chat navigation action failed.");}
+                return true; // no second dispatch after an attempted native action
+            }
+        }
         // Only visible rows BELOW the Chats heading in the attached sidebar.
         // Pinned, Home, Dot and More above the heading are never candidates.
         List<Node> rows=new ArrayList<>();

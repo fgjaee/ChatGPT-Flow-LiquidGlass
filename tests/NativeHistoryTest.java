@@ -39,6 +39,11 @@ final class NativeHistoryTest {
         h.addOrdered("a","id1","First",true);
         check(h.adjacentId(-1)==null);
         h.clear();check(!h.hasOrder());
+        h.beginOrder();h.addOrdered("a","1","First",true);h.addOrdered("a","2","Second",false);
+        final int[] calls={0};h.registerAction("a","2",()->calls[0]++);
+        Runnable selected=h.takeAction(1);check(selected!=null);selected.run();check(calls[0]==1&&h.takeAction(1)==null);
+        h.registerAction("a","2",()->calls[0]++);h.registerAction("a","2",()->calls[0]++);
+        check(h.takeAction(1)==null);h.clear();check(h.takeAction(1)==null);
         System.out.println("NativeHistoryTest: all checks passed");
     }
 }

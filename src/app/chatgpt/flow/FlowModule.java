@@ -100,11 +100,15 @@ public final class FlowModule extends XposedModule {
     @Override public void onPackageReady(XposedModuleInterface.PackageReadyParam param) {
         if (!"com.openai.chatgpt".equals(param.getPackageName()) || !installed.compareAndSet(false, true)) return;
         conversationExtras.setRemoteSource(() -> getRemotePreferences("conversation_extras"));
+        final ClassLoader nativeLoader=param.getClassLoader();
+        conversationExtras.setNativeInstallers(
+            ()->{try{NativeSidebarHooks.install(this,nativeLoader,conversationExtras);
+                    android.util.Log.i(TAG,"Native sidebar adapter installed for 2634222");}
+                catch(Throwable error){logOnce("Native sidebar mapping unavailable",error);}},
+            ()->{try{NativeReadHooks.install(this,nativeLoader,conversationExtras);
+                    android.util.Log.i(TAG,"Native playback adapter installed for 2634222");}
+                catch(Throwable error){logOnce("Native read mapping unavailable",error);}});
         installConversationExtras();
-        try { NativeSidebarHooks.install(this,param.getClassLoader(),conversationExtras); }
-        catch(Throwable error){logOnce("Native sidebar mapping unavailable",error);}
-        try { NativeReadHooks.install(this,param.getClassLoader(),conversationExtras); }
-        catch(Throwable error){logOnce("Native read mapping unavailable",error);}
         // Style selection is process-scoped: restart ChatGPT after changing it.
         int style=AppearanceStyle.GLASS; boolean dynamic=true;
         try {

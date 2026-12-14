@@ -19,7 +19,7 @@ final class NativeReadHooks {
     private final Class<?> message,ordinary,callback,eligibleContext;
     private final Field id,scope,role,status,finished,hidden,ownerMessage,ownerRow,enabled,
             callbackKind,callbackMessage,callbackContext,contextType,callbackSource;
-    private final Object assistant,inline;
+    private final Object assistant,inline,successStatus;
     private final Method rowMessage,incomplete,blocked,nativeEligible,invoke;
     private static final class Frame {
         final Object row,model;
@@ -40,6 +40,8 @@ final class NativeReadHooks {
         Class<?> composer=type(l,"baq"),modifier=type(l,"y3o0"),source=type(l,"src0");
         id=field(message,"a",String.class);scope=field(message,"e",String.class);
         role=field(message,"g",type(l,"ki21"));status=field(message,"s",type(l,"rwm0"));
+        successStatus=NativeCompletionStatus.resolve(status.getType());
+        Log.i("ConversationExtras","Native successful status mapped="+(successStatus!=null));
         finished=field(message,"N2",boolean.class);hidden=field(message,"A",boolean.class);
         assistant=field(type(l,"ki21"),"c",type(l,"ki21")).get(null);
         ownerMessage=field(owner,"b",message);ownerRow=field(owner,"d",qot);
@@ -72,8 +74,9 @@ final class NativeReadHooks {
             Frame f=null,previous=frame.get();
             try{
                 Object self=chain.getThisObject(),row=ownerRow.get(self),model=model(row);
-                if(model!=null && same(model,ownerMessage.get(self)))
-                    f=new Frame(row,model,(String)scope.get(model),(String)id.get(model),enabled.getBoolean(self));
+                Object rendered=ownerMessage.get(self);
+                if(model!=null && same(model,rendered))
+                    f=new Frame(row,rendered,(String)scope.get(rendered),(String)id.get(rendered),enabled.getBoolean(self));
             }catch(Throwable error){gate.reset();module.glassError("Native read render scope unavailable",error);}
             if(f==null)return chain.proceed();
             frame.set(f);
@@ -152,7 +155,7 @@ final class NativeReadHooks {
         String name=value instanceof Enum?((Enum<?>)value).name():null;
         long ticket=gate.ready(f.scope,f.id,SystemClock.uptimeMillis());
         if(ticket==0)return;
-        if(!NativeReadGate.successfulStatus(name)){
+        if(successStatus==null||value!=successStatus){
             if(unknownStatus.size()<12&&unknownStatus.add(name))
                 Log.i("ConversationExtras","Native completion status not verified: "+name);
             return;
@@ -160,9 +163,11 @@ final class NativeReadHooks {
         handler.post(()->{
             if(!active()){gate.reset();return;}
             try{
-                if(!validCallback(f.action,f.model)
+                Object latest=model(f.row);
+                if(!same(f.model,latest)||status.get(latest)!=successStatus
+                        ||!validCallback(f.action,f.model)
                         ||!Boolean.TRUE.equals(nativeEligible.invoke(null,f.row,f.allowed)))return;
-                if(!gate.consume(f.scope,f.id,ticket))return;
+                if(!gate.consume(f.scope,f.id,ticket,SystemClock.uptimeMillis()))return;
                 invoke.invoke(f.action);
                 Log.i("ConversationExtras","Native inline read invoked");
             }catch(Throwable error){module.glassError("Native read invocation unavailable",error);}

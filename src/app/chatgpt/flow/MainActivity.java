@@ -90,12 +90,12 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         prefs = getSharedPreferences(SettingsProvider.PREFS, 0);
+        PreferenceMigration.importOnce(this, prefs);
         interfaceStyle=AppearanceStyle.style(prefs.getInt(AppearanceStyle.KEY,AppearanceStyle.GLASS));
         dark = AppearanceStyle.dark(AppearanceStyle.tone(prefs.getInt(AppearanceStyle.TONE_KEY,AppearanceStyle.SYSTEM)),
                 (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES);
         int theme = getResources().getIdentifier(dark ? "Theme.Material.NoActionBar" : "Theme.Material.Light.NoActionBar", "style", "android");
         if (theme != 0) setTheme(theme);
-        PreferenceMigration.importOnce(this, prefs);
         SettingsProvider.ensureClearDefaults(prefs);
         SettingsProvider.liquidGlassEnabled(prefs);
         RemoteSettingsBridge.start(prefs);

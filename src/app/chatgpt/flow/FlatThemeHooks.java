@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.BlendMode;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -39,7 +41,7 @@ final class FlatThemeHooks {
         tags=Proxy.newProxyInstance(loader,new Class<?>[]{function2},(p,method,args)->{
             if(method.getDeclaringClass()==Object.class)return objectMethod(p,method,args);
             int role=(Integer)args[0];String tag=tag(args[1]);
-            return tag==null?role:GlassPolicy.combine(role,GlassPolicy.kind(tag));
+            return tag==null?role:GlassPolicy.combine(role,"HistoryListItem".equals(tag)?GlassPolicy.MENU:GlassPolicy.kind(tag));
         });
         chatTags=Proxy.newProxyInstance(loader,new Class<?>[]{function2},(p,method,args)->{
             if(method.getDeclaringClass()==Object.class)return objectMethod(p,method,args);
@@ -58,6 +60,8 @@ final class FlatThemeHooks {
         Method draw=bridge.getDeclaredMethod("b",s.type("wjf"),long.class,coordinator,s.type("b600"),s.type("ec60"));draw.setAccessible(true);
         Method round=wrapper.getDeclaredMethod("e",float.class,float.class,float.class,float.class,float.class,float.class,paint);
         Method rectangle=s.method("ol2","s",float.class,float.class,float.class,float.class,paint);
+        Class<?> pathType=s.type("sw2");Field nativePath=field(pathType,"a");
+        Method pathDraw=s.method("ol2","o",pathType,paint);
         // Resolve every required mapping before installing any visual hooks.
         module.glassHook(Activity.class.getDeclaredMethod("onCreate",android.os.Bundle.class),chain->{
             Object a=chain.getThisObject();
@@ -101,24 +105,33 @@ final class FlatThemeHooks {
             current.set(scope);
             try{return chain.proceed();}finally{if(previous==null)current.remove();else current.set(previous);}
         });
-        for(Method method:new Method[]{round,rectangle}){
+        for(Method method:new Method[]{round,rectangle,pathDraw}){
             method.setAccessible(true);
             module.glassHook(method,chain->{
                 Paint target=null;int old=0,newColor=0;
                 try{
                     Scope scope=current.get();
                     if(scope!=null && colors!=null){
-                        Paint p=(Paint)nativePaint.get(chain.getArg(method==round?6:4));
+                        Paint p=(Paint)nativePaint.get(chain.getArg(method==pathDraw?1:method==round?6:4));
                         int color=p.getColor();
                         if(p.getStyle()==Paint.Style.FILL && p.getShader()==null && p.getColorFilter()==null
-                            && (p.getBlendMode()==null || p.getBlendMode()==BlendMode.SRC_OVER)
+                            && (p.getXfermode()==null || p.getBlendMode()==BlendMode.SRC_OVER)
                             && AppearanceStyle.neutralBacking(color,dark)){
-                            float w=(Float)chain.getArg(2)-(Float)chain.getArg(0);
-                            float h=(Float)chain.getArg(3)-(Float)chain.getArg(1);
+                            float w,h;
+                            if(method==pathDraw){
+                                Path path=(Path)nativePath.get(chain.getArg(0));
+                                if(path.isInverseFillType()||!path.isConvex()){w=0;h=0;}
+                                else{RectF bounds=new RectF();path.computeBounds(bounds,true);w=bounds.width();h=bounds.height();}
+                            }else{
+                                w=(Float)chain.getArg(2)-(Float)chain.getArg(0);
+                                h=(Float)chain.getArg(3)-(Float)chain.getArg(1);
+                            }
                             Activity a=activity.get();float d=a==null?1:a.getResources().getDisplayMetrics().density;
                             if(w>=28*d && h>=26*d){
                                 int role=role(scope);
-                                if(allowed(role) && GlassPolicy.eligible(role,w,h,scope.width,scope.height,d,color,dark)){
+                                if(allowed(role) && (method==pathDraw
+                                        ?GlassPolicy.panelPathEligible(role,w,h,scope.width,scope.height,d,color,dark)
+                                        :GlassPolicy.eligible(role,w,h,scope.width,scope.height,d,color,dark))){
                                     target=p;old=color;newColor=AppearanceStyle.surfaceColor(colors,role);
                                 }
                             }

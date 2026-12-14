@@ -13,11 +13,13 @@ final class NativeHistory {
         Row(String title,boolean selected){this.title=title;this.selected=selected;}
     }
     private final Map<String,Row> rows=new LinkedHashMap<>();
+    private final Map<String,Runnable> actions=new LinkedHashMap<>();
+    private final java.util.Set<String> ambiguousActions=new java.util.HashSet<>();
     private final java.util.ArrayList<String> ordered=new java.util.ArrayList<>();
     private boolean snapshot;
     private String current;
     private boolean invalid;
-    void clear(){rows.clear();ordered.clear();snapshot=false;current=null;invalid=false;}
+    void clear(){rows.clear();ordered.clear();actions.clear();ambiguousActions.clear();snapshot=false;current=null;invalid=false;}
     boolean hasOrder(){return snapshot&&!invalid&&current!=null;}
     void beginOrder(){clear();snapshot=true;}
     void addOrdered(String active,String id,String title,boolean selected){
@@ -39,6 +41,15 @@ final class NativeHistory {
             if(result>=0)return -1;result=i;
         }
         return result;
+    }
+    void registerAction(String active,String id,Runnable action){
+        if(!hasOrder()||!current.equals(active)||!rows.containsKey(id)||action==null||ambiguousActions.contains(id))return;
+        if(actions.containsKey(id)){actions.remove(id);ambiguousActions.add(id);return;}
+        actions.put(id,action);
+    }
+    Runnable takeAction(int direction){
+        String target=adjacentId(direction);
+        return target==null||ambiguousActions.contains(target)?null:actions.remove(target);
     }
     boolean observed(){return current!=null || invalid;}
     void observe(String active,String id,String title,boolean selected){
