@@ -5,6 +5,7 @@ parser=argparse.ArgumentParser()
 mode=parser.add_mutually_exclusive_group()
 mode.add_argument("--unsigned",action="store_true",help="Compile without signing")
 mode.add_argument("--debug",action="store_true",help="Use the public development certificate")
+mode.add_argument("--compile-only",action="store_true",help="Compile Java and run regression tests; no APK, signing or packaging tools")
 parser.add_argument("--android-jar", type=pathlib.Path,
                     help="Android platform android.jar (API 33 or newer)")
 args=parser.parse_args()
@@ -18,7 +19,7 @@ if android_jar is None:
 if android_jar is None or not android_jar.is_file():
  parser.error('Pass --android-jar with an installed Android SDK platform (API 33 or newer)')
 android_jar = android_jar.resolve()
-if not args.unsigned and not args.debug:
+if not args.unsigned and not args.debug and not args.compile_only:
  if not os.environ.get('FLOW_KEYSTORE') or not os.environ.get('FLOW_KEYSTORE_PASSWORD_FILE'):
   parser.error('Release signing needs FLOW_KEYSTORE and FLOW_KEYSTORE_PASSWORD_FILE; use --unsigned or --debug for development')
 TOOLS=ROOT/'tools';TOOLS.mkdir(exist_ok=True)
@@ -67,10 +68,13 @@ def download_dependency(name, url):
  raise RuntimeError('Unable to download pinned dependency ' + name) from last_error
 
 for n,url in URLS.items():
+ if args.compile_only and not n.endswith('.aar'): continue
  download_dependency(n,url)
 for name in ('xposed','xposed-service','xposed-interface'):
  with zipfile.ZipFile(TOOLS/(name+'.aar')) as z:(TOOLS/(name+'.jar')).write_bytes(z.read('classes.jar'))
-classes=ROOT/'classes';classes.mkdir(exist_ok=True)
+compile_tmp=tempfile.TemporaryDirectory(prefix='chatgpt-flow-compile-') if args.compile_only else None
+classes=(pathlib.Path(compile_tmp.name)/'classes') if compile_tmp else ROOT/'classes'
+classes.mkdir(exist_ok=True)
 cp=os.pathsep.join((str(android_jar),str(TOOLS/'xposed.jar'),str(TOOLS/'xposed-service.jar'),str(TOOLS/'xposed-interface.jar')))
 def run(*args):subprocess.run([str(x) for x in args],cwd=ROOT,check=True)
 run('java',ROOT/'Compile.java','-source','8','-target','8','-encoding','UTF-8','-cp',cp,'-d',classes,*sorted((ROOT/'src').rglob('*.java')))
@@ -78,9 +82,13 @@ with tempfile.TemporaryDirectory(prefix='chatgpt-flow-tests-') as test_dir:
  test_cp=os.pathsep.join((str(classes),cp))
  run('java',ROOT/'Compile.java','-source','8','-target','8','-encoding','UTF-8','-cp',test_cp,'-d',test_dir,*sorted((ROOT/'tests').glob('*.java')))
  run_cp=os.pathsep.join((test_dir,str(classes)))
- for test_name in ('PaletteTest','GlassPolicyTest','RenderSessionTest','ChatNavigationTest','FooterGradientRegistryTest','FooterFrostedGeometryTest','ConfigBackupTest','AppearanceStyleTest','NativeHistoryTest'):
+ for test_name in ('PaletteTest','GlassPolicyTest','RenderSessionTest','ChatNavigationTest','FooterGradientRegistryTest','FooterFrostedGeometryTest','ConfigBackupTest','AppearanceStyleTest','NativeHistoryTest','NativeReadGateTest'):
   pkg_m=re.search(r'^\s*package\s+([\w.]+)\s*;',(ROOT/'tests'/f'{test_name}.java').read_text(encoding='utf-8'),re.M)
   run('java','-cp',run_cp,f'{pkg_m.group(1)}.{test_name}' if pkg_m else test_name)
+if args.compile_only:
+ compile_tmp.cleanup()
+ print('Java compilation and regression tests passed; no APK produced.')
+ raise SystemExit(0)
 with zipfile.ZipFile(ROOT/'classes.jar','w') as z:
  for p in classes.rglob('*.class'):z.write(p,p.relative_to(classes))
 run('java','-cp',TOOLS/'r8.jar','com.android.tools.r8.D8','--min-api','32','--lib',android_jar,'--classpath',TOOLS/'xposed.jar','--output',ROOT/'package',ROOT/'classes.jar',TOOLS/'xposed-service.jar',TOOLS/'xposed-interface.jar')

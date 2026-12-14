@@ -103,6 +103,8 @@ public final class FlowModule extends XposedModule {
         installConversationExtras();
         try { NativeSidebarHooks.install(this,param.getClassLoader(),conversationExtras); }
         catch(Throwable error){logOnce("Native sidebar mapping unavailable",error);}
+        try { NativeReadHooks.install(this,param.getClassLoader(),conversationExtras); }
+        catch(Throwable error){logOnce("Native read mapping unavailable",error);}
         // Style selection is process-scoped: restart ChatGPT after changing it.
         int style=AppearanceStyle.GLASS; boolean dynamic=true;
         try {

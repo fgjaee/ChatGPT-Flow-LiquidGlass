@@ -36,6 +36,9 @@ final class ConversationExtras {
     private boolean synthesizing;
     private String currentTitle;
     private final NativeHistory nativeHistory=new NativeHistory();
+    final NativeReadGate nativeReadGate=new NativeReadGate();
+    boolean nativeReadActive(){return hostBuild==2634222 && autoRead && activity!=null
+            && activity.hasWindowFocus() && !activity.isFinishing() && !activity.isDestroyed() && !navigating && !captureNativeHistory;}
     private boolean captureNativeHistory;
     private int hostBuild;
     boolean capturingNativeHistory(){return hostBuild==2634222 && activity!=null && swipe && captureNativeHistory;}
@@ -142,7 +145,8 @@ final class ConversationExtras {
         if (autoRead != r) resetRead();
         autoRead = r;
         handler.removeCallbacks(poll);
-        watching = autoRead;
+        // Known build uses only native callback observation; never guess a historical control.
+        watching = autoRead && hostBuild!=2634222;
         if (watching) handler.post(poll);
     }
 
@@ -219,6 +223,7 @@ final class ConversationExtras {
 
     private void navigate(Activity a, int direction) {
         if (!active(a) || !swipe || navigating) return;
+        nativeReadGate.reset();
         try {
             List<Node> nodes = snapshot(a, "swipe");
             if (hasDraftOrGeneration(nodes)) { notice(a, "Finish the response or save your draft first."); return; }
@@ -446,6 +451,7 @@ final class ConversationExtras {
     };
 
     private void resetRead() {
+        nativeReadGate.reset();
         generating = false; finishedAt = 0; candidate = null; stableCount = 0;
         previousRead.clear();
     }
