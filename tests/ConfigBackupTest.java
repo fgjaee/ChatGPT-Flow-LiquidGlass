@@ -11,6 +11,9 @@ class ConfigBackupTest {
     public static void main(String[] args) {
         Map<String, Object> input = new HashMap<>();
         input.put("enabled", false);
+        input.put("interface_style", 2);
+        input.put("interface_tone", 1);
+        input.put("material_dynamic_color", false);
         input.put("liquid_glass_independent", true);
         input.put("performance_mode", false);
         input.put("high_refresh_rate", true);
@@ -26,6 +29,9 @@ class ConfigBackupTest {
         String json = ConfigBackup.serialize(input);
         Map<String, Object> parsed = ConfigBackup.parse(json);
         ok(parsed != null, "Serialized JSON parses cleanly");
+        ok(Integer.valueOf(2).equals(parsed.get("interface_style")), "Preserves Material style");
+        ok(Integer.valueOf(1).equals(parsed.get("interface_tone")), "Preserves light tone");
+        ok(Boolean.FALSE.equals(parsed.get("material_dynamic_color")), "Preserves dynamic color preference");
         ok(Boolean.FALSE.equals(parsed.get("enabled")), "Preserves decoupled flow off state");
         ok(Boolean.TRUE.equals(parsed.get("liquid_glass_independent")), "Preserves independent liquid glass state");
         ok(Boolean.FALSE.equals(parsed.get("performance_mode")), "Preserves performance_mode toggle");

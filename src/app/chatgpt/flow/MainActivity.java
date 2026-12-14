@@ -710,8 +710,8 @@ public final class MainActivity extends Activity {
     }
 
     private void overview(LinearLayout parent) {
-        heading(parent, "Animated background", "Give every conversation its own color.");
-
+        heading(parent, opticalStyle()?"Animated background":"Overview", opticalStyle()?"Give every conversation its own color.":"Your interface and conversation tools.");
+        if(opticalStyle()) {
         // Interactive Preview Sandbox: top segmented capsule + draggable simulated messages + bottom composer.
         FrameLayout hero = new FrameLayout(this);
         preview = new Preview();
@@ -795,6 +795,13 @@ public final class MainActivity extends Activity {
         toggle(master, "flow", "Enable animated background", "When disabled, use the native light or dark background. Liquid glass remains active.", "enabled", true);
         space(parent, 16);
 
+        } else {
+            LinearLayout selected=card(parent);
+            info(selected,"Selected style",AppearanceStyle.name(interfaceStyle));
+            divider(selected);
+            description(selected,interfaceStyle==AppearanceStyle.NATIVE?"Original ChatGPT interface. No appearance hooks.":"Static tonal surfaces. No refraction, blur or continuous rendering.");
+            space(parent,18);
+        }
         restartButton = action(parent, "Restart ChatGPT", this::restartChatGPT);
         updateRestartButton();
         space(parent, 10);
@@ -809,6 +816,7 @@ public final class MainActivity extends Activity {
         versionStatusValue = statusRow(diag, "ChatGPT compatibility", "Checking…");
         refreshDiagnostics();
 
+        if(!opticalStyle())return;
         section(parent, "Current optical settings", "Global optical controls");
         LinearLayout stats = row();
         stat(stats, "Panel transparency", prefs.getInt(ComposerOptics.TRANSPARENCY_KEY, ComposerOptics.DEFAULT_TRANSPARENCY) + "%", "glass");
@@ -864,6 +872,15 @@ public final class MainActivity extends Activity {
         int hookBuild = diag.getInt("hook_build", -1);
         int matchedBuild = diag.getInt("matched_build", -1);
         long hookTime = diag.getLong("hook_time", 0L);
+        if (!opticalStyle()) {
+            hookStatusValue.setText(extrasBuild == installedCode && extrasTime>0 ? "Conversation connection recorded · restart to apply style" : "Check native settings and runtime logs");
+            hookStatusValue.setTextColor(muted);
+            if(interfaceStyle==AppearanceStyle.NATIVE){
+                versionStatusValue.setText(installedName+" · Native appearance");
+                versionStatusValue.setTextColor(okColor);
+            }
+            return;
+        }
         if (hookTime > 0 && hookBuild == installedCode) {
             if (hookBuild == matchedBuild && supported) {
                 hookStatusValue.setText("Active · Handshake successful");
@@ -1199,7 +1216,7 @@ public final class MainActivity extends Activity {
         titleRow.addView(names, namesLp);
         identity.addView(titleRow);
         space(identity, 18);
-        identity.addView(label("Adaptive native 120 Hz VSync, clear Apple-style refraction, seven-band dispersion and elastic 2D glass interactions.", 13, muted, false));
+        identity.addView(label("Miuix and Material-inspired static surfaces, optional Liquid Glass and independent conversation tools.", 13, muted, false));
         section(parent, "Getting started", "Three simple steps");
         LinearLayout guide = card(parent);
         step(guide, "01", "Enable the module", "Enable ChatGPT Flow - Liquid Glass (English) in LSPosed.");
