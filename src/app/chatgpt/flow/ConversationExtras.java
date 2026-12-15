@@ -255,21 +255,43 @@ final class ConversationExtras {
             currentTitle = findToolbarTitle(a, nodes);
             if (hasHistory(nodes)) {
                 clearNativeHistory();
-                if (!selectNeighbor(a, nodes, direction)) notice(a, "No verified adjacent chat in the visible history.");
+                if(needsNativeSwipe())notice(a,"Close the sidebar and swipe again from the chat.");
+                else if(!selectNeighbor(a,nodes,direction))notice(a,"No verified adjacent chat in the visible history.");
                 return;
             }
             nativeSwipe.clear();captureNativeHistory=nativeSidebarReady;
             Node menu = menuControl(nodes);
-            boolean clicked = menu != null && activateMenu(a, nodes, menu);
-            android.util.Log.i("ConversationExtras", "Sidebar lookup: found=" + (menu != null) + "; actionAccepted=" + clicked);
-            if (!clicked) {
-                clearNativeHistory();notice(a, "Chat navigation unavailable on this screen."); return;
+            if(menu==null){
+                clearNativeHistory();
+                android.util.Log.i("ConversationExtras","Sidebar lookup: no unique labeled navigation control");
+                notice(a,"Chat navigation unavailable on this screen.");return;
             }
-            navigating = true;
+            // Start the transaction before invoking the native menu action. Some providers return
+            // false even when the action schedules a sidebar composition.
+            navigating=true;
             resetRead();
-            final long ticket = ++navTicket;
-            handler.postDelayed(() -> finishNavigation(a, direction, ticket, 0), 450);
-        } catch (RuntimeException e) { clearNativeHistory(); android.util.Log.w("ConversationExtras", "Navigation snapshot/action failed", e); notice(a, "Chat navigation unavailable."); }
+            final long ticket=++navTicket;
+            boolean clicked=activateMenu(a,nodes,menu);
+            android.util.Log.i("ConversationExtras","Sidebar lookup: found=true; actionAccepted="+clicked
+                    +"; nativeCapture="+captureNativeHistory);
+            handler.postDelayed(()->{
+                if(ticket!=navTicket||!navigating)return;
+                if(!clicked&&needsNativeSwipe()&&active(a)){
+                    try{
+                        List<Node> fresh=snapshot(a,"menu-recheck");
+                        // Only retry on the original main window with no observed sidebar.
+                        // Use the fresh uniquely labeled icon, never a previous coordinate.
+                        if(roots(a).size()==1&&!hasHistory(fresh)&&!nativeSwipe.hasObservation()){
+                            Node retry=menuControl(fresh);
+                            if(retry!=null)tapMenuIcon(a,retry);
+                        }
+                    }catch(RuntimeException error){
+                        android.util.Log.w("ConversationExtras","Sidebar opening recheck failed",error);
+                    }
+                }
+                finishNavigation(a,direction,ticket,0);
+            },450);
+        } catch (RuntimeException e) { navigating=false;navTicket++;clearNativeHistory(); android.util.Log.w("ConversationExtras", "Navigation snapshot/action failed", e); notice(a, "Chat navigation unavailable."); }
     }
 
     private void finishNavigation(Activity a, int direction, long ticket, int attempt) {
@@ -291,7 +313,9 @@ final class ConversationExtras {
                 handler.postDelayed(() -> finishNavigation(a, direction, ticket, attempt+1), 350);
                 return;
             }
-        } catch (RuntimeException ignored) {}
+        } catch (RuntimeException error) {
+            android.util.Log.w("ConversationExtras","Sidebar transaction inspection failed",error);
+        }
         String reason=needsNativeSwipe()?nativeSwipe.reason(direction):"no verified adjacent chat";
         navigating=false;clearNativeHistory();
         android.util.Log.i("ConversationExtras","Navigation unavailable; build="+hostBuild+"; "+reason);
@@ -302,7 +326,7 @@ final class ConversationExtras {
         Node found = null;
         for (Node n : nodes) {
             // The label is a content description, not arbitrary conversation text.
-            if (!n.enabled || !matches(n.control, "navigation menu", "open sidebar",
+            if (n.attached || !n.enabled || !matches(n.control, "navigation menu", "open sidebar",
                     "open navigation menu", "open menu", "show sidebar", "toggle sidebar")) continue;
             if (found != null) return null;
             found = n;
@@ -327,9 +351,12 @@ final class ConversationExtras {
                     || parent.bounds.height() > menu.bounds.height()*3L) break;
             target = parent;
         }
-        // Exact native-list build uses only the existing semantic menu action.
-        // Older builds retain the legacy labeled-icon fallback.
-        if(needsNativeSwipe())return false;
+        // For modern builds, wait for the asynchronous menu recheck before any fallback tap.
+        return !needsNativeSwipe()&&tapMenuIcon(a,menu);
+    }
+
+    private boolean tapMenuIcon(Activity a,Node menu){
+        if(!active(a)||menu.attached||!menu.enabled||menu.bounds.isEmpty())return false;
         // Only tap the uniquely identified, enabled navigation icon, never a guessed coordinate.
         View decor = a.getWindow().getDecorView();
         int[] origin = new int[2];

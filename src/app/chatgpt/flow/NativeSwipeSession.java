@@ -17,6 +17,7 @@ final class NativeSwipeSession {
     }
     void clear(){rows.clear();actions.clear();conflicts.clear();active=null;selected=-1;invalid=consumed=false;}
     void reject(){invalid=true;actions.clear();}
+    boolean hasObservation(){return invalid||!rows.isEmpty()||active!=null;}
     int index(Object row){for(int i=0;i<rows.size();i++)if(rows.get(i)==row)return i;return -1;}
     boolean contains(Object row){return !invalid&&!consumed&&index(row)>=0;}
     void order(List<?> ordered){
