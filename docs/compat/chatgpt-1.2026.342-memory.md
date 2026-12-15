@@ -32,6 +32,12 @@ Two subsequent samples from the same process:
 
 Conversation database size was approximately 295.6 MiB. Database size is not equivalent to in-memory allocation. The PSS change alone does not establish a leak. Conversation refresh/deserialization and ViewModel object construction are investigation leads, not proven root causes. The unrelated system QNS crash is excluded.
 
+## Follow-up — 2026-12-15
+
+User reports crashes continued days after Liquid Glass was disabled on December 13. This further weakens the hypothesis that active Liquid Glass hooks cause the recurring crashes. No new stack traces were supplied with this follow-up; do not classify every subsequent crash as OOM without evidence. Long-conversation processing remains a leading hypothesis given the earlier OOM traces. Root and other active modules remain possible confounders, not demonstrated causes. Keep Liquid Glass disabled while investigating if the user prefers; do not require a deliberate crash reproduction or a device reset.
+
+A separate recurring issue was reported: direct photo uploads fail, but selecting the photo through **Files** works. Track as a distinct attachment-picker/upload-path regression, not as an established consequence of root, heap exhaustion, or Liquid Glass. The exact failure stage, source URI/provider, MIME type, permissions, and upload error have not been captured. On a future naturally occurring failure, compare the direct photo route against the working Files route using sanitized diagnostics; investigate picker callbacks, content URI read grants, MIME handling, image decoding and upload preparation before proposing any change. Preserve Files as the working workaround. Do not collect photo contents, account identifiers, or authentication tokens.
+
 ## Proposed independent stability feature
 
 Evaluate an opt-in, target-process-only heap workaround for `com.openai.chatgpt`, independent of all visual hooks/settings. The existing LSPosed module architecture is the relevant integration path, not a change to the module APK's own manifest.
