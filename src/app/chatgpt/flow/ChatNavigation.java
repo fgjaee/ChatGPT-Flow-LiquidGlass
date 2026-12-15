@@ -20,6 +20,11 @@ final class ChatNavigation {
     /** A two-finger gesture that belongs to someone else. */
     static final int NONE = 0;
 
+    /** Both the attached-dialog layout and the main-window modal drawer are supported. */
+    static boolean sidebarVisible(boolean attachedHeading,int dismissControls){
+        return attachedHeading||dismissControls==1;
+    }
+
     /** No unseen read control matched. */
     static final int NO_MATCH = -1;
     /** More than one unseen read control matched; reading either would be a guess. */

@@ -108,11 +108,14 @@ final class NativeSidebarHooks {
         });
         module.glassHook(draw,chain->{
             RowFrame f=frames.get();
-            if(f!=null&&chain.getArg(0)==f.row&&chain.getArg(1)!=null){f.action=chain.getArg(1);f.registered=false;}
+            if(f!=null&&chain.getArg(0)==f.row&&chain.getArg(1)!=null){
+                extras.nativeSwipe.noteDraw();f.action=chain.getArg(1);f.registered=false;
+            }
             return chain.proceed();
         });
         module.glassHook(click,chain->{
             Object result=chain.proceed();RowFrame f=frames.get();
+            if(f!=null&&f.action!=null&&chain.getArg(10)==f.action)extras.nativeSwipe.noteClick();
             // Exact action identity and the verified default-enabled registration mask.
             if(f!=null&&f.action!=null&&chain.getArg(10)==f.action&&Integer.valueOf(0x19c).equals(chain.getArg(11)))f.registered=true;
             return result;

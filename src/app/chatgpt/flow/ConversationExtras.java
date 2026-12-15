@@ -175,42 +175,50 @@ final class ConversationExtras {
         if (activity != a || !swipe || synthesizing) return 0;
         int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
-            if(navigating&&!synthesizing){navigating=false;navTicket++;clearNativeHistory();}
+            if(navigating&&!synthesizing){
+                android.util.Log.i("ConversationExtras","Swipe transaction canceled by new touch; "+nativeSwipe.summary());
+                navigating=false;navTicket++;clearNativeHistory();
+            }
             consumed = tracking = false;
             pendingDirection = 0;
             return 0;
         }
-        if (consumed) {
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                consumed = false;
-                final int direction = pendingDirection;
-                pendingDirection = 0;
-                if (action == MotionEvent.ACTION_UP && direction != 0)
-                    handler.post(() -> navigate(a, direction));
+        if(consumed){
+            if(action==MotionEvent.ACTION_MOVE&&tracking&&e.getPointerCount()==2){
+                float dx=(e.getX(0)+e.getX(1))/2-startX;
+                float dy=(e.getY(0)+e.getY(1))/2-startY;
+                float d=a.getResources().getDisplayMetrics().density;
+                if(ChatNavigation.gestureAborted(SystemClock.uptimeMillis()-started,dy,d))tracking=false;
+                else{
+                    int direction=ChatNavigation.direction(dx,dy,d);
+                    if(direction!=ChatNavigation.NONE){
+                        tracking=false;pendingDirection=direction;
+                        android.util.Log.i("ConversationExtras","Two-finger swipe recognized: "+direction);
+                    }
+                }
+            }else if(action==MotionEvent.ACTION_POINTER_DOWN||e.getPointerCount()>2){
+                tracking=false;pendingDirection=0;
+            }else if(action==MotionEvent.ACTION_POINTER_UP){
+                tracking=false;
+            }
+            if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+                consumed=tracking=false;
+                final int direction=pendingDirection;pendingDirection=0;
+                if(action==MotionEvent.ACTION_UP&&direction!=0)handler.post(()->navigate(a,direction));
             }
             return 2;
         }
-        if (action == MotionEvent.ACTION_POINTER_DOWN && e.getPointerCount() == 2 && !navigating) {
-            startX = (e.getX(0) + e.getX(1)) / 2;
-            startY = (e.getY(0) + e.getY(1)) / 2;
-            started = SystemClock.uptimeMillis();
-            tracking = !ImeWindowCompat.isImeVisible(a.getWindow().getDecorView());
-        } else if (action == MotionEvent.ACTION_MOVE && tracking && e.getPointerCount() == 2) {
-            float dx = (e.getX(0) + e.getX(1)) / 2 - startX;
-            float dy = (e.getY(0) + e.getY(1)) / 2 - startY;
-            float d = a.getResources().getDisplayMetrics().density;
-            if (ChatNavigation.gestureAborted(SystemClock.uptimeMillis() - started, dy, d)) tracking = false;
-            else {
-                final int direction = ChatNavigation.direction(dx, dy, d);
-                if (direction != ChatNavigation.NONE) {
-                    tracking = false; consumed = true;
-                    android.util.Log.i("ConversationExtras", "Two-finger swipe recognized: " + direction);
-                    pendingDirection = direction;
-                    return 1;
-                }
-            }
-        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP
-                || action == MotionEvent.ACTION_CANCEL || e.getPointerCount() > 2) tracking = false;
+        if(action==MotionEvent.ACTION_POINTER_DOWN&&e.getPointerCount()==2&&!navigating
+                &&!ImeWindowCompat.isImeVisible(a.getWindow().getDecorView())
+                &&(!needsNativeSwipe()||nativeSidebarReady)){
+            startX=(e.getX(0)+e.getX(1))/2;
+            startY=(e.getY(0)+e.getY(1))/2;
+            started=SystemClock.uptimeMillis();
+            // Reserve the opted-in two-finger gesture before the host drawer sees any drag.
+            // Only a qualifying horizontal gesture will dispatch navigation on final lift.
+            consumed=tracking=true;pendingDirection=0;
+            return 1;
+        }
         return 0;
     }
 
@@ -298,16 +306,16 @@ final class ConversationExtras {
         if (ticket != navTicket) return;
         if (!active(a) || !swipe) { navigating = false; clearNativeHistory();return; }
         try {
-            if(capturingNativeHistory()&&roots(a).size()>1&&dispatchNativeNeighbor(a,direction)){
+            List<Node> nodes=snapshot(a,"sidebar");
+            boolean visible=hasHistory(nodes);
+            if(needsNativeSwipe()){
+                if(attempt==0||attempt==5)android.util.Log.i("ConversationExtras",
+                        "Native swipe transaction: sidebarVisible="+visible+"; "+nativeSwipe.summary());
+                if(visible&&capturingNativeHistory()&&dispatchNativeNeighbor(a,direction)){
+                    navigating=false;clearNativeHistory();return;
+                }
+            }else if(selectNeighbor(a,nodes,direction)){
                 navigating=false;clearNativeHistory();return;
-            }
-            if(!needsNativeSwipe()){
-                List<Node> nodes = snapshot(a, "sidebar");
-                if(selectNeighbor(a,nodes,direction)){navigating=false;clearNativeHistory();return;}
-            }else if(capturingNativeHistory()){
-                // A persistent sidebar can live in the main window on unfolded layouts.
-                List<Node> nodes=snapshot(a,"sidebar");
-                if(hasHistory(nodes)&&dispatchNativeNeighbor(a,direction)){navigating=false;clearNativeHistory();return;}
             }
             if (attempt < 5) {
                 handler.postDelayed(() -> finishNavigation(a, direction, ticket, attempt+1), 350);
@@ -317,8 +325,9 @@ final class ConversationExtras {
             android.util.Log.w("ConversationExtras","Sidebar transaction inspection failed",error);
         }
         String reason=needsNativeSwipe()?nativeSwipe.reason(direction):"no verified adjacent chat";
+        String detail=nativeSwipe.summary();
         navigating=false;clearNativeHistory();
-        android.util.Log.i("ConversationExtras","Navigation unavailable; build="+hostBuild+"; "+reason);
+        android.util.Log.i("ConversationExtras","Navigation unavailable; build="+hostBuild+"; "+reason+"; "+detail);
         notice(a,"Swipe: "+reason+".");
     }
 
@@ -407,8 +416,16 @@ final class ConversationExtras {
     }
 
     private static boolean hasHistory(List<Node> nodes) {
-        for (Node n:nodes) if (n.attached && isHeading(n,"chats")) return true;
-        return false;
+        boolean attachedHeading=false;
+        int closeControls=0;
+        for(Node n:nodes){
+            if(n.attached&&isHeading(n,"chats"))attachedHeading=true;
+            // Fold/342 uses an in-window modal drawer, not an attached dialog.
+            // Its native dismiss action has the exact accessible label observed on device.
+            if(n.clickable&&!n.bounds.isEmpty()&&matches(n.control,"close navigation menu","close sidebar","close drawer"))
+                closeControls++;
+        }
+        return ChatNavigation.sidebarVisible(attachedHeading,closeControls);
     }
 
     private static String findToolbarTitle(Activity a,List<Node> nodes) {

@@ -9,8 +9,8 @@ sdkInfo:
 packageInfo:
   forcedPackageId: 127
 versionInfo:
-  versionCode: 73
-  versionName: 1.0.33-lg.3.en12
+  versionCode: 74
+  versionName: 1.0.33-lg.3.en13
 doNotCompress:
 - arsc
 - dex

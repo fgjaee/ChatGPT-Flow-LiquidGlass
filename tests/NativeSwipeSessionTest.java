@@ -4,6 +4,10 @@ import java.util.*;
 final class NativeSwipeSessionTest {
     static void check(boolean b){if(!b)throw new AssertionError();}
     public static void main(String[] args){
+        check(ChatNavigation.sidebarVisible(false,1)); // main-window close navigation menu
+        check(ChatNavigation.sidebarVisible(true,0)); // attached sidebar
+        check(!ChatNavigation.sidebarVisible(false,0));
+        check(!ChatNavigation.sidebarVisible(false,2));
         NativeSwipeSession s=new NativeSwipeSession();
         Object a=new String("same"),b=new String("same"),c=new Object(),callback=new Object();
         List<Object> order=Arrays.asList(a,b,c);

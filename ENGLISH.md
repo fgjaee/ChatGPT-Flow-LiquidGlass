@@ -49,3 +49,7 @@ Version code 72; target native extras mapping ChatGPT 1.2026.342 build 2634222. 
 ## en12 — adaptive native swipe candidate
 
 Version code 73. Prioritizes swipe navigation. Includes upstream 2634224 visual aliases and a new on-device DEX-native sidebar resolver for the supported 342 family. Resolves a unique renderer/list/selection/click call graph from the installed APK, rather than guessing new obfuscated row names. Swipe left selects the next (older) chat; swipe right selects the previous (newer) chat, using the exact registered row action from a fresh native sidebar transaction. First launch with swipe enabled performs a one-time background scan. The sidebar can still briefly open; an unavailable/offscreen row or ambiguous mapping is refused. This is a test candidate, not a claim of a working physical-device swipe. Native Read Aloud remains unchanged and is not ported to 2634224. GitHub workflow runs all twelve tests, signs the debug APK and retains one artifact for two days.
+
+## en13 — in-window sidebar correction
+
+Version code 74. Device confirmed adaptive resolver on 2634224. Accepts native close-navigation-menu control as evidence of a live main-window drawer; attached-window count is no longer required. Two-finger gesture is reserved before host drawer drag, with the same horizontal threshold and final-lift dispatch. Only registered native neighbor callbacks may switch chats. Diagnostic counters contain no conversation data. Native switching remains a device-test candidate, not a finished release.
