@@ -253,7 +253,8 @@ final class NativeSwipeDex {
                     Mapping m=new Mapping(h,row,g,selected.values().iterator().next(),clicks.values().iterator().next(),callers.values().iterator().next());
                     // Optional verified context field: the native capped-history helper
                     // applies the same selection predicate before keeping the active row.
-                    m.currentContext=currentContextField(all,ctx,m.selected);
+                    try{m.currentContext=currentContextField(all,ctx,m.selected);}
+                    catch(IOException ignored){m.currentContext=null;}
                     found.put(m.key(),m);
                 }
             }

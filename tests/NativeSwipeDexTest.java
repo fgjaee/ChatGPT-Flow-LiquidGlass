@@ -56,7 +56,9 @@ final class NativeSwipeDexTest {
             int click=m(CLICK,"click",MOD,MOD,"Linteraction;","Lindication;","Z",STR,"Lrole;",STR,FN0,FN0,"Z",validClick?FN0:FN1,"I");
             int ctor=m(STATE,"<init>","V");
             int add=m(ARRAY,"add","Z","Ljava/lang/Object;");
-            type(STATE);type(ARRAY);str("historyOrder");str("differentOrder");
+            int cap=m(OWNER,"cappedHistory",ARRAY,LIST,"I",CTX);
+            type(STATE);type(ARRAY);str("historyOrder");str("differentOrder");str("activeConversation");
+            methods.get(cap).code=new int[]{0x4354,2,0x0338,5,0x021f,type(ROW),0x2071,selected,0x0032,0x000a,0x0011};
             methods.get(hist).code=new int[]{0x000e};
             // invoke-static and invoke-static/range refs, with realistic instruction widths.
             methods.get(row).code=new int[]{0x2071,selected,0x0010,0x000a,0x0f77,draw,0,0x000e};
@@ -70,7 +72,7 @@ final class NativeSwipeDexTest {
             int shorty=str("V");
             bytes.position(112);
             int strOff=alloc(strings.size()*4),typeOff=alloc(types.size()*4),protoOff=alloc(methods.size()*12),
-                    fieldOff=alloc(16),methodOff=alloc(methods.size()*8),classOff=alloc(64);
+                    fieldOff=alloc(24),methodOff=alloc(methods.size()*8),classOff=alloc(64);
             for(int i=0;i<strings.size();i++){
                 String s=strings.get(i);int p=bytes.position();bytes.putInt(strOff+i*4,p);uleb(s.length());
                 bytes.put(s.getBytes(java.nio.charset.StandardCharsets.UTF_8));bytes.put((byte)0);
@@ -88,6 +90,8 @@ final class NativeSwipeDexTest {
                 int f=fieldOff+8*i;bytes.putShort(f,(short)types.indexOf(STATE));bytes.putShort(f+2,(short)types.indexOf(ARRAY));
                 bytes.putInt(f+4,strings.indexOf(i==0?"historyOrder":"differentOrder"));
             }
+            int cf=fieldOff+16;bytes.putShort(cf,(short)types.indexOf(CTX));bytes.putShort(cf+2,(short)types.indexOf(STR));
+            bytes.putInt(cf+4,strings.indexOf("activeConversation"));
             for(M m:methods)if(m.code!=null)m.codeOffset=code(m.code);
             int ownerData=classData(OWNER),stateData=classData(STATE);
             bytes.putInt(classOff,types.indexOf(OWNER));bytes.putInt(classOff+24,ownerData);
@@ -95,7 +99,7 @@ final class NativeSwipeDexTest {
             int size=bytes.position();
             byte[] magic={'d','e','x',10,'0','3','5',0};for(int i=0;i<8;i++)bytes.put(i,magic[i]);
             bytes.putInt(32,size);bytes.putInt(36,112);bytes.putInt(40,0x12345678);
-            int[] header={strings.size(),strOff,types.size(),typeOff,methods.size(),protoOff,2,fieldOff,methods.size(),methodOff,2,classOff};
+            int[] header={strings.size(),strOff,types.size(),typeOff,methods.size(),protoOff,3,fieldOff,methods.size(),methodOff,2,classOff};
             for(int i=0;i<header.length;i++)bytes.putInt(56+i*4,header[i]);
             return Arrays.copyOf(bytes.array(),size);
         }
@@ -114,6 +118,7 @@ final class NativeSwipeDexTest {
         check(m.history.name.equals("history")&&m.row.name.equals("renderRow")&&m.draw.name.equals("drawRow"));
         check(m.selected.name.equals("selected")&&m.click.name.equals("click")&&m.dispatcher.name.equals("dispatch"));
         check(m.order.name.equals("historyOrder"));
+        check(m.currentContext!=null&&m.currentContext.owner.equals(CTX)&&m.currentContext.name.equals("activeConversation"));
         boolean rejected=false;try{run(new Fixture().make(true,true));}catch(IOException e){rejected=true;}check(rejected);
         rejected=false;try{run(new Fixture().make(false,false));}catch(IOException e){rejected=true;}check(rejected);
         rejected=false;try{run(new byte[112]);}catch(IOException e){rejected=true;}check(rejected);

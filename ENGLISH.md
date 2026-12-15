@@ -57,3 +57,7 @@ Version code 74. Device confirmed adaptive resolver on 2634224. Accepts native c
 ## en14 — automatic sidebar recovery
 
 Version code 75. If a swipe starts with the drawer open or opening, dismiss the existing drawer using its uniquely identified native close action, wait for the original open control and re-open once with a fresh native transaction. Removes the manual close-and-swipe-again message. Native neighbor dispatch still requires fresh verified callbacks and live sidebar. Physical-device success not yet verified.
+
+## en15 — native active-conversation identity
+
+Version code 76. Addresses real en13 counters showing 222 ordered history rows and 13–16 row calls but no selected index or captured callback. Active conversation resolution no longer requires rendered row reference identity. Reconcile copied native models by unique native selection predicate, and optionally identify the live context field from native capped-history bytecode. Do not guess a current conversation when the native ID is absent or outside history. Includes prior drawer recovery fixes and expanded regression fixtures. Native dispatch still requires physical validation; en14 is not a prerequisite.
