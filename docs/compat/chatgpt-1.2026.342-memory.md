@@ -38,6 +38,10 @@ User reports crashes continued days after Liquid Glass was disabled on December 
 
 A separate recurring issue was reported: direct photo uploads fail, but selecting the photo through **Files** works. Track as a distinct attachment-picker/upload-path regression, not as an established consequence of root, heap exhaustion, or Liquid Glass. The exact failure stage, source URI/provider, MIME type, permissions, and upload error have not been captured. On a future naturally occurring failure, compare the direct photo route against the working Files route using sanitized diagnostics; investigate picker callbacks, content URI read grants, MIME handling, image decoding and upload preparation before proposing any change. Preserve Files as the working workaround. Do not collect photo contents, account identifiers, or authentication tokens.
 
+### Additional screenshot evidence — December 15, 16:05 local
+
+App Errors Record shows 101 total records across apps, including three recent ChatGPT crash entries: 2 minutes earlier (OutOfMemoryError, 72-byte allocation), 53 minutes earlier (OutOfMemoryError, 9320-byte allocation), and 2 hours earlier (native crash with truncated message referencing java.lang.OutOfMemoryError). User reports Liquid Glass remains disabled. This corroborates continuing heap-related failures; the screenshot does not expose complete stack traces or the current heap ceiling, and the native crash's precise mechanism is unknown. Do not interpret 101 as the number of ChatGPT crashes. Prioritize the independent heap mitigation investigation; no implementation or new build authorized by this evidence alone.
+
 ## Proposed independent stability feature
 
 Evaluate an opt-in, target-process-only heap workaround for `com.openai.chatgpt`, independent of all visual hooks/settings. The existing LSPosed module architecture is the relevant integration path, not a change to the module APK's own manifest.
