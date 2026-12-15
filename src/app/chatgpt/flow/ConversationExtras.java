@@ -82,6 +82,7 @@ final class ConversationExtras {
         activity = a;
         try {hostBuild=a.getPackageManager().getPackageInfo("com.openai.chatgpt",0).versionCode;}
         catch(Exception ignored){hostBuild=0;}
+        android.util.Log.i("ConversationExtras","Host build="+hostBuild+"; native extras mapping="+(hostBuild==2634222));
         focusListener=focused->{if(!focused)resetRead();};
         try{a.getWindow().getDecorView().getViewTreeObserver().addOnWindowFocusChangeListener(focusListener);}
         catch(RuntimeException ignored){focusListener=null;}
@@ -280,7 +281,8 @@ final class ConversationExtras {
             }
         } catch (RuntimeException ignored) {}
         navigating = false;clearNativeHistory();
-        notice(a, "No verified adjacent chat in the visible history.");
+        android.util.Log.i("ConversationExtras","Navigation unavailable; build="+hostBuild+"; nativeMapping="+(hostBuild==2634222));
+        notice(a, hostBuild==2634224 ? "Native chat navigation needs build 2634224 mapping." : "No verified adjacent chat in the visible history.");
     }
 
     private Node menuControl(List<Node> nodes) {

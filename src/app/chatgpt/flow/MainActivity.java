@@ -859,7 +859,7 @@ public final class MainActivity extends Activity {
 
         boolean supported = ComposeSymbols.isSupportedBuild(installedCode);
         if (supported) {
-            versionStatusValue.setText(installedName + " (" + installedCode + ") · " + ((installedCode == 2634214 || installedCode == 2634222) ? "Mapping available · device verification pending" : "Supported mapping"));
+            versionStatusValue.setText(installedName + " (" + installedCode + ") · " + ((installedCode == 2634214 || installedCode == 2634222 || installedCode == 2634224) ? "Mapping available · device verification pending" : "Supported mapping"));
             versionStatusValue.setTextColor(okColor);
         } else {
             versionStatusValue.setText(installedName + " (" + installedCode + ") · Visuals unsupported");
@@ -1283,7 +1283,7 @@ public final class MainActivity extends Activity {
         divider(versions);
         info(versions, "Supported ChatGPT versions", "1.2026.307 / 1.2026.314 / 1.2026.321 / 1.2026.328 / 1.2026.335 / 1.2026.342");
         divider(versions);
-        info(versions, "Supported build codes", "2630709 / 2630717 / 2630718 / 2631421 / 2631424 / 2631428 / 2631431 / 2631432 / 2632100 / 2632116 / 2632128 / 2632129 / 2632815 / 2633521 / 2634214 / 2634222");
+        info(versions, "Supported build codes", "2630709 / 2630717 / 2630718 / 2631421 / 2631424 / 2631428 / 2631431 / 2631432 / 2632100 / 2632116 / 2632128 / 2632129 / 2632815 / 2633521 / 2634214 / 2634222 / 2634224");
         divider(versions);
         info(versions, "Framework API", "LSPosed API 102");
         space(parent, 22);
