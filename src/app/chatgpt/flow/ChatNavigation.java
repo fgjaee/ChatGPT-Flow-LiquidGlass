@@ -25,6 +25,13 @@ final class ChatNavigation {
         return attachedHeading||dismissControls==1;
     }
 
+    static final int RECOVERY_WAIT=0,RECOVERY_REOPEN=1,RECOVERY_STOP=2;
+    /** One bounded close/reopen cycle; never toggle the drawer blindly. */
+    static int drawerRecovery(boolean sidebarVisible,boolean openControlPresent,int attempt){
+        if(!sidebarVisible&&openControlPresent)return RECOVERY_REOPEN;
+        return attempt<10?RECOVERY_WAIT:RECOVERY_STOP;
+    }
+
     /** No unseen read control matched. */
     static final int NO_MATCH = -1;
     /** More than one unseen read control matched; reading either would be a guess. */

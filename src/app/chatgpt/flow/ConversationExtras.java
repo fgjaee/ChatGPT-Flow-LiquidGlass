@@ -261,45 +261,92 @@ final class ConversationExtras {
             List<Node> nodes = snapshot(a, "swipe");
             if (hasDraftOrGeneration(nodes)) { notice(a, "Finish the response or save your draft first."); return; }
             currentTitle = findToolbarTitle(a, nodes);
-            if (hasHistory(nodes)) {
+            if(!needsNativeSwipe()&&hasHistory(nodes)){
                 clearNativeHistory();
-                if(needsNativeSwipe())notice(a,"Close the sidebar and swipe again from the chat.");
-                else if(!selectNeighbor(a,nodes,direction))notice(a,"No verified adjacent chat in the visible history.");
+                if(!selectNeighbor(a,nodes,direction))notice(a,"No verified adjacent chat in the visible history.");
                 return;
             }
-            nativeSwipe.clear();captureNativeHistory=nativeSidebarReady;
-            Node menu = menuControl(nodes);
-            if(menu==null){
-                clearNativeHistory();
-                android.util.Log.i("ConversationExtras","Sidebar lookup: no unique labeled navigation control");
-                notice(a,"Chat navigation unavailable on this screen.");return;
-            }
-            // Start the transaction before invoking the native menu action. Some providers return
-            // false even when the action schedules a sidebar composition.
             navigating=true;
             resetRead();
             final long ticket=++navTicket;
-            boolean clicked=activateMenu(a,nodes,menu);
-            android.util.Log.i("ConversationExtras","Sidebar lookup: found=true; actionAccepted="+clicked
-                    +"; nativeCapture="+captureNativeHistory);
-            handler.postDelayed(()->{
-                if(ticket!=navTicket||!navigating)return;
-                if(!clicked&&needsNativeSwipe()&&active(a)){
-                    try{
-                        List<Node> fresh=snapshot(a,"menu-recheck");
-                        // Only retry on the original main window with no observed sidebar.
-                        // Use the fresh uniquely labeled icon, never a previous coordinate.
-                        if(roots(a).size()==1&&!hasHistory(fresh)&&!nativeSwipe.hasObservation()){
-                            Node retry=menuControl(fresh);
-                            if(retry!=null)tapMenuIcon(a,retry);
-                        }
-                    }catch(RuntimeException error){
-                        android.util.Log.w("ConversationExtras","Sidebar opening recheck failed",error);
-                    }
+            if(needsNativeSwipe()&&hasHistory(nodes)){
+                // The drawer may already be opening because of the host gesture.
+                // Reopen a fresh native composition instead of rejecting the user's swipe.
+                clearNativeHistory();
+                Node close=closeMenuControl(nodes);
+                if(close==null){
+                    failNavigation(a,"Cannot identify the open sidebar's close action.");return;
                 }
-                finishNavigation(a,direction,ticket,0);
-            },450);
+                boolean accepted=close.click();
+                android.util.Log.i("ConversationExtras","Swipe recovery: close existing sidebar; actionAccepted="+accepted);
+                handler.postDelayed(()->awaitClosedSidebar(a,direction,ticket,0),150);
+                return;
+            }
+            openSidebar(a,nodes,direction,ticket);
         } catch (RuntimeException e) { navigating=false;navTicket++;clearNativeHistory(); android.util.Log.w("ConversationExtras", "Navigation snapshot/action failed", e); notice(a, "Chat navigation unavailable."); }
+    }
+
+    private void failNavigation(Activity a,String message){
+        navigating=false;navTicket++;clearNativeHistory();
+        android.util.Log.i("ConversationExtras","Swipe transaction stopped: "+message);
+        notice(a,message);
+    }
+
+    private Node closeMenuControl(List<Node> nodes){
+        Node found=null;
+        for(Node n:nodes){
+            if(!n.clickable||n.bounds.isEmpty()||!matches(n.control,"close navigation menu","close sidebar","close drawer"))continue;
+            if(found!=null)return null;
+            found=n;
+        }
+        return found;
+    }
+
+    private void awaitClosedSidebar(Activity a,int direction,long ticket,int attempt){
+        if(ticket!=navTicket||!navigating)return;
+        if(!active(a)||!swipe){navigating=false;clearNativeHistory();return;}
+        try{
+            List<Node> fresh=snapshot(a,"drawer-recovery");
+            int next=ChatNavigation.drawerRecovery(hasHistory(fresh),menuControl(fresh)!=null,attempt);
+            if(next==ChatNavigation.RECOVERY_REOPEN){
+                if(hasDraftOrGeneration(fresh)){failNavigation(a,"Finish the response or save your draft first.");return;}
+                currentTitle=findToolbarTitle(a,fresh);
+                android.util.Log.i("ConversationExtras","Swipe recovery: chat restored; opening fresh sidebar");
+                openSidebar(a,fresh,direction,ticket);return;
+            }
+            if(next==ChatNavigation.RECOVERY_WAIT){
+                handler.postDelayed(()->awaitClosedSidebar(a,direction,ticket,attempt+1),150);return;
+            }
+            failNavigation(a,"Swipe: sidebar did not finish closing.");
+        }catch(RuntimeException error){
+            android.util.Log.w("ConversationExtras","Swipe drawer recovery failed",error);
+            failNavigation(a,"Swipe: sidebar recovery failed.");
+        }
+    }
+
+    private void openSidebar(Activity a,List<Node> nodes,int direction,long ticket){
+        if(ticket!=navTicket||!navigating)return;
+        Node menu=menuControl(nodes);
+        if(menu==null){failNavigation(a,"Chat navigation unavailable on this screen.");return;}
+        nativeSwipe.clear();captureNativeHistory=nativeSidebarReady;
+        boolean clicked=activateMenu(a,nodes,menu);
+        android.util.Log.i("ConversationExtras","Sidebar lookup: found=true; actionAccepted="+clicked
+                +"; nativeCapture="+captureNativeHistory);
+        handler.postDelayed(()->{
+            if(ticket!=navTicket||!navigating)return;
+            if(!clicked&&needsNativeSwipe()&&active(a)){
+                try{
+                    List<Node> fresh=snapshot(a,"menu-recheck");
+                    if(roots(a).size()==1&&!hasHistory(fresh)&&!nativeSwipe.hasObservation()){
+                        Node retry=menuControl(fresh);
+                        if(retry!=null)tapMenuIcon(a,retry);
+                    }
+                }catch(RuntimeException error){
+                    android.util.Log.w("ConversationExtras","Sidebar opening recheck failed",error);
+                }
+            }
+            finishNavigation(a,direction,ticket,0);
+        },450);
     }
 
     private void finishNavigation(Activity a, int direction, long ticket, int attempt) {

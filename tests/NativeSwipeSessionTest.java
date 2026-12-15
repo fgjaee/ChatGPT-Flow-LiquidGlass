@@ -8,6 +8,12 @@ final class NativeSwipeSessionTest {
         check(ChatNavigation.sidebarVisible(true,0)); // attached sidebar
         check(!ChatNavigation.sidebarVisible(false,0));
         check(!ChatNavigation.sidebarVisible(false,2));
+        check(ChatNavigation.drawerRecovery(true,false,0)==ChatNavigation.RECOVERY_WAIT);
+        check(ChatNavigation.drawerRecovery(true,true,4)==ChatNavigation.RECOVERY_WAIT);
+        check(ChatNavigation.drawerRecovery(false,false,4)==ChatNavigation.RECOVERY_WAIT);
+        check(ChatNavigation.drawerRecovery(false,true,4)==ChatNavigation.RECOVERY_REOPEN);
+        check(ChatNavigation.drawerRecovery(true,false,10)==ChatNavigation.RECOVERY_STOP);
+        check(ChatNavigation.drawerRecovery(false,false,10)==ChatNavigation.RECOVERY_STOP);
         NativeSwipeSession s=new NativeSwipeSession();
         Object a=new String("same"),b=new String("same"),c=new Object(),callback=new Object();
         List<Object> order=Arrays.asList(a,b,c);

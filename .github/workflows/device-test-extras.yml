@@ -1,4 +1,4 @@
-name: Build en13 device test APK
+name: Build en14 device test APK
 
 on:
   push:
@@ -38,25 +38,25 @@ jobs:
           fi
           test -f "$sdk/platforms/android-36/android.jar"
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
-      - name: Build and test en13 development APK
+      - name: Build and test en14 development APK
         run: |
           set -euo pipefail
-          grep -Fx '  versionName: 1.0.33-lg.3.en13' package/apktool.yml
-          grep -Fx '  versionCode: 74' package/apktool.yml
+          grep -Fx '  versionName: 1.0.33-lg.3.en14' package/apktool.yml
+          grep -Fx '  versionCode: 75' package/apktool.yml
           python3 build.py --debug
       - name: Verify signed APK and checksum
         run: |
           set -euo pipefail
-          apk="dist/1.0.33-lg.3.en13/ChatGPT-Flow-1.0.33-lg.3.en13-debug.apk"
+          apk="dist/1.0.33-lg.3.en14/ChatGPT-Flow-1.0.33-lg.3.en14-debug.apk"
           test -s "$apk"
           java -cp tools/signer.jar com.android.apksigner.ApkSignerTool verify --print-certs "$apk"
-          (cd "dist/1.0.33-lg.3.en13" && sha256sum "ChatGPT-Flow-1.0.33-lg.3.en13-debug.apk" > SHA256SUMS)
+          (cd "dist/1.0.33-lg.3.en14" && sha256sum "ChatGPT-Flow-1.0.33-lg.3.en14-debug.apk" > SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ChatGPT-Flow-en13-device-test
+          name: ChatGPT-Flow-en14-device-test
           path: |
-            dist/1.0.33-lg.3.en13/ChatGPT-Flow-1.0.33-lg.3.en13-debug.apk
-            dist/1.0.33-lg.3.en13/SHA256SUMS
+            dist/1.0.33-lg.3.en14/ChatGPT-Flow-1.0.33-lg.3.en14-debug.apk
+            dist/1.0.33-lg.3.en14/SHA256SUMS
           if-no-files-found: error
           retention-days: 2
           compression-level: 0

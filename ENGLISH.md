@@ -53,3 +53,7 @@ Version code 73. Prioritizes swipe navigation. Includes upstream 2634224 visual 
 ## en13 — in-window sidebar correction
 
 Version code 74. Device confirmed adaptive resolver on 2634224. Accepts native close-navigation-menu control as evidence of a live main-window drawer; attached-window count is no longer required. Two-finger gesture is reserved before host drawer drag, with the same horizontal threshold and final-lift dispatch. Only registered native neighbor callbacks may switch chats. Diagnostic counters contain no conversation data. Native switching remains a device-test candidate, not a finished release.
+
+## en14 — automatic sidebar recovery
+
+Version code 75. If a swipe starts with the drawer open or opening, dismiss the existing drawer using its uniquely identified native close action, wait for the original open control and re-open once with a fresh native transaction. Removes the manual close-and-swipe-again message. Native neighbor dispatch still requires fresh verified callbacks and live sidebar. Physical-device success not yet verified.
