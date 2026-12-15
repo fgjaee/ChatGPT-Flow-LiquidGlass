@@ -25,7 +25,7 @@ final class NativeSwipeDex {
     }
     static final class Mapping {
         final Ref history,row,draw,selected,click,dispatcher;
-        Member order;
+        Member order,currentContext;
         Mapping(Ref history,Ref row,Ref draw,Ref selected,Ref click,Ref dispatcher){
             this.history=history;this.row=row;this.draw=draw;this.selected=selected;this.click=click;this.dispatcher=dispatcher;
         }
@@ -251,10 +251,46 @@ final class NativeSwipeDex {
                     }
                     if(callers.size()!=1)continue;
                     Mapping m=new Mapping(h,row,g,selected.values().iterator().next(),clicks.values().iterator().next(),callers.values().iterator().next());
+                    // Optional verified context field: the native capped-history helper
+                    // applies the same selection predicate before keeping the active row.
+                    m.currentContext=currentContextField(all,ctx,m.selected);
                     found.put(m.key(),m);
                 }
             }
         }
+        Member currentContextField(List<Definition> all,String ctx,Ref selected)throws IOException{
+            Map<String,Member> found=new LinkedHashMap<>();
+            for(Definition d:all){
+                if((d.flags&8)==0||d.code==0)continue;
+                Ref h=method(d.method);
+                if(!h.result.equals(ARRAY)||!Arrays.equals(h.params,new String[]{LIST,"I",ctx}))continue;
+                List<Instruction> ins=code(d);
+                for(int i=0;i<ins.size();i++){
+                    Instruction call=ins.get(i);
+                    if(!call.staticCall()||!method(u16(call.at+2)).key().equals(selected.key()))continue;
+                    int arg;
+                    if(call.op==0x77){if((call.word>>>8)!=2)continue;arg=u16(call.at+4)+1;}
+                    else{if((call.word>>>12)!=2)continue;arg=(u16(call.at+4)>>>4)&15;}
+                    // Exact observed pattern: iget-object current; null test;
+                    // check-cast row; invoke native (row,current) predicate.
+                    for(int j=i-1;j>=Math.max(0,i-4);j--){
+                        Instruction p=ins.get(j);
+                        if(p.op==0x54){
+                            if(((p.word>>>8)&15)!=arg)break;
+                            Member f=field(u16(p.at+2));
+                            if(f.owner.equals(ctx)&&f.type.equals(STR))found.put(f.key(),f);
+                            break;
+                        }
+                        if(p.op==0x1f&&(p.word>>>8)!=arg)continue;
+                        if((p.op==0x38||p.op==0x39)&&(p.word>>>8)==arg)continue;
+                        if(p.word==0)continue;
+                        break;
+                    }
+                }
+            }
+            return found.size()==1?found.values().iterator().next():null;
+        }
+
         Member orderField(String state,String row)throws IOException{
             Map<String,Member> fields=new LinkedHashMap<>();
             for(Definition d:methods(state)){

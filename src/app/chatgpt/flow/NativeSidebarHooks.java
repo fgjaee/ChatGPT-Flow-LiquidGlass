@@ -47,13 +47,29 @@ final class NativeSidebarHooks {
                 if(order.getType()!=ArrayList.class||!Modifier.isFinal(order.getModifiers()))
                     throw new NoSuchFieldException("Ordered native conversation list");
                 order.setAccessible(true);invoke.setAccessible(true);
+                List<Field> identityFields=new ArrayList<>();
+                for(Field f:rowType.getDeclaredFields()){
+                    if(f.getType()==String.class&&!Modifier.isStatic(f.getModifiers())&&Modifier.isFinal(f.getModifiers())){
+                        f.setAccessible(true);identityFields.add(f);
+                    }
+                }
+                if(identityFields.size()>64)throw new NoSuchFieldException("Too many native row identity candidates");
+                Field contextId=null;
+                if(map.currentContext!=null){
+                    Field f=history.getParameterTypes()[0].getDeclaredField(map.currentContext.name);
+                    if(f.getType()==String.class&&!Modifier.isStatic(f.getModifiers())&&Modifier.isFinal(f.getModifiers())){
+                        f.setAccessible(true);contextId=f;
+                    }
+                }
+                final Field nativeContextId=contextId;
                 main.post(()->{
                     try{
-                        bind(module,extras,stateRender,history,row,draw,selected,click,dispatcher,invoke,order,rowType);
+                        bind(module,extras,stateRender,history,row,draw,selected,click,dispatcher,invoke,order,rowType,identityFields,nativeContextId);
                         extras.nativeSidebarState(true,false);
                         android.util.Log.i("ConversationExtras","Native swipe fingerprints resolved for "+build
                                 +"; history="+map.history.owner+"#"+map.history.name+"; row="+map.row.name
-                                +"; selected="+map.selected.owner+"#"+map.selected.name+"; order="+map.order.name);
+                                +"; selected="+map.selected.owner+"#"+map.selected.name+"; order="+map.order.name
+                                +"; currentContext="+(nativeContextId==null?"row argument":nativeContextId.getName()));
                     }catch(Throwable error){
                         extras.nativeSidebarState(false,false);module.glassError("Native swipe binding unavailable",error);
                     }
@@ -65,13 +81,17 @@ final class NativeSidebarHooks {
         scan.start();
     }
     private static final class RowFrame{
-        final Object row;Object action;boolean registered;
-        RowFrame(Object row){this.row=row;}
+        final Object row,canonical;Object action;boolean registered;
+        RowFrame(Object row,Object canonical){this.row=row;this.canonical=canonical;}
     }
     private static void bind(FlowModule module,ConversationExtras extras,Method outer,Method history,
                              Method row,Method draw,Method selected,Method click,Method dispatcher,
-                             Method invoke,Field order,Class<?> rowType)throws Exception {
+                             Method invoke,Field order,Class<?> rowType,List<Field> identityFields,Field nativeContextId)throws Exception {
         ThreadLocal<RowFrame> frames=new ThreadLocal<>();
+        java.util.function.BiPredicate<Object,String> predicate=(model,key)->{
+            try{return Boolean.TRUE.equals(selected.invoke(null,model,key));}
+            catch(ReflectiveOperationException e){throw new IllegalStateException(e);}
+        };
         for(Method m:new Method[]{outer,history})module.glassHook(m,chain->{
             if(active(extras))try{
                 Object state=chain.getArg(m==outer?0:1);
@@ -80,6 +100,12 @@ final class NativeSidebarHooks {
                 else{
                     for(Object item:(List<?>)list)if(!rowType.isInstance(item)){extras.nativeSwipe.reject();break;}
                     extras.nativeSwipe.order((List<?>)list);
+                    if(nativeContextId!=null){
+                        // The live renderer context, never a remembered previous chat.
+                        Object context=chain.getArg(m==outer?2:0);
+                        String value=context==null?null:(String)nativeContextId.get(context);
+                        extras.nativeSwipe.observeCurrent(value,item->predicate.test(item,value));
+                    }
                 }
             }catch(Throwable e){extras.nativeSwipe.reject();module.glassError("Native history observation unavailable",e);}
             return chain.proceed();
@@ -89,10 +115,15 @@ final class NativeSidebarHooks {
             RowFrame previous=frames.get(),f=null;
             try{
                 Object model=chain.getArg(0);String current=(String)chain.getArg(4);
-                if(extras.nativeSwipe.current(model,current,item->{
-                    try{return Boolean.TRUE.equals(selected.invoke(null,item,current));}
-                    catch(ReflectiveOperationException e){throw new IllegalStateException(e);}
-                }))f=new RowFrame(model);
+                List<String> keys=new ArrayList<>();
+                if(rowType.isInstance(model)&&!extras.nativeSwipe.contains(model)){
+                    for(Field field:identityFields){
+                        String key=(String)field.get(model);
+                        if(key!=null&&!key.isEmpty()&&predicate.test(model,key))keys.add(key);
+                    }
+                }
+                Object canonical=extras.nativeSwipe.observeRow(model,current,keys,predicate);
+                if(canonical!=null)f=new RowFrame(model,canonical);
             }catch(Throwable e){extras.nativeSwipe.reject();module.glassError("Native selection predicate unavailable",e);}
             if(f==null)return chain.proceed();
             frames.set(f);
@@ -100,7 +131,7 @@ final class NativeSidebarHooks {
             try{result=chain.proceed();}finally{if(previous==null)frames.remove();else frames.set(previous);}
             if(f.registered&&f.action!=null){
                 Object action=f.action;
-                extras.nativeSwipe.action(f.row,action,()->{
+                extras.nativeSwipe.action(f.canonical,action,()->{
                     try{invoke.invoke(action);}catch(ReflectiveOperationException e){throw new IllegalStateException(e);}
                 });
             }

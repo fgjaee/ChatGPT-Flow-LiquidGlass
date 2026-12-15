@@ -38,6 +38,29 @@ final class NativeSwipeSessionTest {
         s.clear();s.order(Arrays.asList(a,a,c));check(!s.contains(a));
         s.clear();s.order(order);check(s.current(a,"active",o->o==a));check(s.take(-1)==null);
         s.clear();check(s.take(1)==null);
+        // Copied render models need not be identical to objects in C0.
+        final class Model {final String id,alias;Model(String id,String alias){this.id=id;this.alias=alias;}}
+        Model first=new Model("first","alias-first"),second=new Model("second","alias-second"),
+                third=new Model("third","alias-third"),copy=new Model("third","alias-third");
+        java.util.function.BiPredicate<Object,String> identity=(o,key)->o instanceof Model&&
+                (((Model)o).id.equals(key)||((Model)o).alias.equals(key));
+        s.clear();s.order(Arrays.asList(first,second,third));
+        Object canonical=s.observeRow(copy,"second",Arrays.asList("title","third","alias-third"),identity);
+        check(canonical==third);s.action(canonical,callback,()->count[0]++);check(s.take(1)!=null);
+        s.clear();s.order(Arrays.asList(first,second,third));
+        check(s.observeRow(new Model("outside","outside"),"second",Collections.singletonList("outside"),identity)==null);
+        check(s.observeRow(copy,null,Collections.singletonList("third"),identity)==third);
+        s.clear();s.order(Arrays.asList(first,second,third));
+        check(s.observeRow(copy,null,Collections.singletonList("third"),identity)==null);
+        check(s.reason(1).equals("native current conversation ID absent"));
+        check(s.observeCurrent("second",o->identity.test(o,"second")));
+        check(s.observeRow(copy,null,Collections.singletonList("third"),identity)==third);
+        s.clear();s.order(Arrays.asList(first,second,third));
+        Model conflicting=new Model("first","third");
+        check(s.observeRow(conflicting,"second",Arrays.asList("first","third"),identity)==null);
+        s.clear();s.order(Arrays.asList(first,second,third));
+        check(s.observeRow(copy,"outside",Collections.singletonList("third"),identity)==null);
+        check(s.reason(1).equals("active conversation not in native history"));
         String ctx="Lctx;",state="Lstate;",paging="Lpage;",mod="Lmod;",comp="Lcomp;";
         String[] history={ctx,state,paging,NativeSwipeDex.FN1,"Lub;",NativeSwipeDex.FN0,"F",mod,
             "Lscope;","Lscope;","Lmode;",NativeSwipeDex.FN0,NativeSwipeDex.FN1,NativeSwipeDex.LIST,comp,"I","I","I"};
