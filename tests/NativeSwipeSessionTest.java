@@ -1,0 +1,40 @@
+package app.chatgpt.flow;
+import java.util.*;
+
+final class NativeSwipeSessionTest {
+    static void check(boolean b){if(!b)throw new AssertionError();}
+    public static void main(String[] args){
+        NativeSwipeSession s=new NativeSwipeSession();
+        Object a=new String("same"),b=new String("same"),c=new Object(),callback=new Object();
+        List<Object> order=Arrays.asList(a,b,c);
+        final int[] count={0};
+        s.order(order);
+        check(s.current(a,"active",o->o==b));
+        s.action(c,callback,()->count[0]++);
+        s.order(order);
+        s.action(c,callback,()->count[0]++);
+        Runnable r=s.take(1);check(r!=null);r.run();check(count[0]==1&&s.take(1)==null);
+        s.clear();s.order(order);check(s.current(a,"active",o->o==b));
+        s.action(c,new Object(),()->count[0]++);s.action(c,new Object(),()->count[0]++);
+        check(s.take(1)==null);
+        s.clear();s.order(order);check(s.current(c,"active",o->o==b));
+        s.action(a,callback,()->count[0]++);check(s.take(-1)!=null);
+        s.clear();s.order(order);check(!s.current(a,"ambiguous",o->o==a||o==b));check(s.take(1)==null);
+        s.clear();s.order(order);check(s.current(a,"active",o->o==b));
+        s.action(c,callback,()->count[0]++);s.order(Arrays.asList(b,a,c));check(s.take(1)==null);
+        s.clear();s.order(order);check(s.current(c,"active",o->o==b));
+        check(!s.current(c,"changed",o->o==a));check(s.take(1)==null);
+        s.clear();s.order(Arrays.asList(a,a,c));check(!s.contains(a));
+        s.clear();s.order(order);check(s.current(a,"active",o->o==a));check(s.take(-1)==null);
+        s.clear();check(s.take(1)==null);
+        String ctx="Lctx;",state="Lstate;",paging="Lpage;",mod="Lmod;",comp="Lcomp;";
+        String[] history={ctx,state,paging,NativeSwipeDex.FN1,"Lub;",NativeSwipeDex.FN0,"F",mod,
+            "Lscope;","Lscope;","Lmode;",NativeSwipeDex.FN0,NativeSwipeDex.FN1,NativeSwipeDex.LIST,comp,"I","I","I"};
+        check(NativeSwipeDex.historyShape(history,state,ctx,paging,mod,comp));
+        history[1]="Lwrong;";check(!NativeSwipeDex.historyShape(history,state,ctx,paging,mod,comp));
+        String[] row={"Lrow;",NativeSwipeDex.SET,NativeSwipeDex.FN1,NativeSwipeDex.FN1,NativeSwipeDex.STR,"Z",mod,"Z","Lub;","Lcolor;","Z",comp,"I","I"};
+        check(NativeSwipeDex.rowShape(row,"Lub;",mod,comp));
+        row[4]="I";check(!NativeSwipeDex.rowShape(row,"Lub;",mod,comp));
+        System.out.println("NativeSwipeSessionTest: all checks passed");
+    }
+}

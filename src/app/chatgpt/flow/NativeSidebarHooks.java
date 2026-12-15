@@ -1,102 +1,139 @@
 package app.chatgpt.flow;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
+import android.app.Activity;
+import android.os.Handler;
 import android.os.Looper;
+import java.io.File;
+import java.lang.reflect.*;
+import java.util.*;
 
-/** Callback registration is scoped to an actual history row composition. */
-final class NativeRowFrame {
-    final String active,id;
-    final Object action;
-    boolean registered;
-    NativeRowFrame(String active,String id,Object action){this.active=active;this.id=id;this.action=action;}
-}
-
-/** Exact 2634222 history composition; C0 is B0 filtered to ordinary conversation models. */
+/** Discover exact native sidebar call graph once per process, outside the UI thread.
+ * No stale callbacks, guessed obfuscated aliases, synthetic row taps or title-based selection.
+ */
 final class NativeSidebarHooks {
     static void install(FlowModule module,ClassLoader loader,ConversationExtras extras)throws Exception {
-        Class<?> owner=type(loader,"pbo0"),row=type(loader,"w3c0");
-        Class<?> context=type(loader,"jx61"),state=type(loader,"nx61");
-        Class<?> fn0=type(loader,"kotlin.jvm.functions.Function0"),fn1=type(loader,"kotlin.jvm.functions.Function1");
-        Class<?> modifier=type(loader,"y3o0"), composer=type(loader,"baq");
-        Method render=owner.getDeclaredMethod("t",context,state,type(loader,"a0h0"),fn1,
-                type(loader,"ub"),fn0,float.class,modifier,type(loader,"gur0"),type(loader,"gur0"),
-                type(loader,"ax61"),fn0,fn1,java.util.List.class,composer,int.class,int.class,int.class);
-        if(render.getReturnType()!=void.class)throw new NoSuchMethodException("History render return type");
-        Method match=type(loader,"kv31").getDeclaredMethod("G",row,String.class);
-        if(match.getReturnType()!=boolean.class)throw new NoSuchMethodException("Sidebar identity predicate");
-        Field current=field(context,"a",String.class),ordered=field(state,"C0",java.util.ArrayList.class);
-        Field id=field(row,"a",String.class),title=field(row,"b",String.class);
-        Method compact=type(loader,"squ").getDeclaredMethod("invoke",Object.class,Object.class);
-        Method expanded=type(loader,"wqu").getDeclaredMethod("invoke",Object.class,Object.class);
-        render.setAccessible(true);match.setAccessible(true);
-        Method rowRender=owner.getDeclaredMethod("g",row,fn0,fn0,modifier,java.util.Set.class,
-                boolean.class,String.class,type(loader,"zio0"),type(loader,"ub"),type(loader,"j9"),
-                boolean.class,composer,int.class,int.class,int.class);
-        Method clickable=type(loader,"androidx.compose.foundation.c").getDeclaredMethod("e",modifier,
-                type(loader,"zio0"),type(loader,"sve0"),boolean.class,String.class,type(loader,"mi21"),
-                String.class,fn0,fn0,boolean.class,fn0,int.class);
-        Method invoke=fn0.getMethod("invoke");
-        rowRender.setAccessible(true);clickable.setAccessible(true);invoke.setAccessible(true);
-        ThreadLocal<NativeRowFrame> frames=new ThreadLocal<>();
-        module.glassHook(render,chain->{
-            if(Looper.myLooper()==Looper.getMainLooper() && extras.capturingNativeHistory()){
-                try{
-                    String active=(String)current.get(chain.getArg(0));
-                    java.util.List<?> models=(java.util.List<?>)ordered.get(chain.getArg(1));
-                    extras.beginNativeOrder();
-                    if(active==null||active.isEmpty()||models==null||models.size()>400){
-                        extras.rejectNativeHistory();
-                    }else{
-                        for(Object model:models){
-                            if(!row.isInstance(model)){extras.rejectNativeHistory();break;}
-                            extras.observeOrderedHistory(active,(String)id.get(model),(String)title.get(model),
-                                    Boolean.TRUE.equals(match.invoke(null,model,active)));
-                        }
+        Activity host=extras.nativeHost();
+        if(host==null)throw new IllegalStateException("No resumed host");
+        int build=host.getPackageManager().getPackageInfo("com.openai.chatgpt",0).versionCode;
+        android.content.pm.ApplicationInfo app=host.getApplicationInfo();
+        List<File> apks=new ArrayList<>();apks.add(new File(app.sourceDir));
+        if(app.splitSourceDirs!=null)for(String p:app.splitSourceDirs)apks.add(new File(p));
+        Handler main=new Handler(Looper.getMainLooper());
+        extras.nativeSidebarState(false,true);
+        Thread scan=new Thread(()->{
+            try{
+                ComposeSymbols s=ComposeSymbols.select(loader);
+                if(s.build!=build||!s.uses342Signatures())throw new IllegalStateException("No exact supported sidebar anchor for "+build);
+                Class<?> state=s.type("yd01"),paging=s.type("tpb0"),mod=s.type("g5i0"),composer=s.type("a1q"),
+                        section=s.type("j3c1"),fn0=type(loader,NativeSwipeDex.FN0),fn1=type(loader,NativeSwipeDex.FN1);
+                Method outer=null;
+                for(Method m:s.type("t0u").getDeclaredMethods()){
+                    Class<?>[] p=m.getParameterTypes();
+                    if(!Modifier.isStatic(m.getModifiers())||m.getReturnType()!=void.class||p.length!=14
+                            ||p[0]!=state||p[3]!=fn0||p[4]!=fn1||p[5]!=fn1||p[6]!=List.class
+                            ||p[7]!=fn1||p[8]!=section||p[9]!=Set.class||p[10]!=mod||p[11]!=composer
+                            ||p[12]!=int.class||p[13]!=int.class)continue;
+                    if(outer!=null)throw new IllegalStateException("Ambiguous sidebar state composition");
+                    outer=m;
+                }
+                if(outer==null)throw new NoSuchMethodException("Sidebar state composition");
+                outer.setAccessible(true);
+                NativeSwipeDex.Mapping map=NativeSwipeDex.discover(apks,desc(state),desc(outer.getParameterTypes()[2]),desc(paging),desc(mod),desc(composer));
+                final Method stateRender=outer,history=method(loader,map.history),row=method(loader,map.row),
+                        draw=method(loader,map.draw),selected=method(loader,map.selected),
+                        click=method(loader,map.click),dispatcher=method(loader,map.dispatcher),invoke=fn0.getMethod("invoke");
+                final Class<?> rowType=row.getParameterTypes()[0];
+                Field order=state.getDeclaredField(map.order.name);
+                if(order.getType()!=ArrayList.class||!Modifier.isFinal(order.getModifiers()))
+                    throw new NoSuchFieldException("Ordered native conversation list");
+                order.setAccessible(true);invoke.setAccessible(true);
+                main.post(()->{
+                    try{
+                        bind(module,extras,stateRender,history,row,draw,selected,click,dispatcher,invoke,order,rowType);
+                        extras.nativeSidebarState(true,false);
+                        android.util.Log.i("ConversationExtras","Native swipe fingerprints resolved for "+build);
+                    }catch(Throwable error){
+                        extras.nativeSidebarState(false,false);module.glassError("Native swipe binding unavailable",error);
                     }
-                }catch(Throwable error){extras.rejectNativeHistory();module.glassError("Native ordered history unavailable",error);}
+                });
+            }catch(Throwable error){
+                main.post(()->{extras.nativeSidebarState(false,false);module.glassError("Native swipe discovery unavailable",error);});
             }
+        },"FlowNativeSwipeScan");
+        scan.start();
+    }
+    private static final class RowFrame{
+        final Object row;Object action;boolean registered;
+        RowFrame(Object row){this.row=row;}
+    }
+    private static void bind(FlowModule module,ConversationExtras extras,Method outer,Method history,
+                             Method row,Method draw,Method selected,Method click,Method dispatcher,
+                             Method invoke,Field order,Class<?> rowType)throws Exception {
+        ThreadLocal<RowFrame> frames=new ThreadLocal<>();
+        for(Method m:new Method[]{outer,history})module.glassHook(m,chain->{
+            if(active(extras))try{
+                Object state=chain.getArg(m==outer?0:1);
+                Object list=order.get(state);
+                if(!(list instanceof List))extras.nativeSwipe.reject();
+                else{
+                    for(Object item:(List<?>)list)if(!rowType.isInstance(item)){extras.nativeSwipe.reject();break;}
+                    extras.nativeSwipe.order((List<?>)list);
+                }
+            }catch(Throwable e){extras.nativeSwipe.reject();module.glassError("Native history observation unavailable",e);}
             return chain.proceed();
         });
-        module.glassHook(rowRender,chain->{
-            if(Looper.myLooper()!=Looper.getMainLooper()||!extras.capturingNativeHistory())return chain.proceed();
-            NativeRowFrame f=null,previous=frames.get();
+        module.glassHook(row,chain->{
+            if(!active(extras))return chain.proceed();
+            RowFrame previous=frames.get(),f=null;
             try{
-                Object model=chain.getArg(0),action=chain.getArg(1);
-                String active=(String)chain.getArg(6);
-                if(row.isInstance(model)&&fn0.isInstance(action)&&active!=null)
-                    f=new NativeRowFrame(active,(String)id.get(model),action);
-            }catch(Throwable error){module.glassError("Native row action observation unavailable",error);}
+                Object model=chain.getArg(0);String current=(String)chain.getArg(4);
+                if(extras.nativeSwipe.current(model,current,item->{
+                    try{return Boolean.TRUE.equals(selected.invoke(null,item,current));}
+                    catch(ReflectiveOperationException e){throw new IllegalStateException(e);}
+                }))f=new RowFrame(model);
+            }catch(Throwable e){extras.nativeSwipe.reject();module.glassError("Native selection predicate unavailable",e);}
             if(f==null)return chain.proceed();
             frames.set(f);
             Object result;
-            try{result=chain.proceed();}
-            finally{if(previous==null)frames.remove();else frames.set(previous);}
-            if(f.registered){
-                final Object action=f.action;
-                extras.registerNativeRowAction(f.active,f.id,()->{
-                    try{invoke.invoke(action);}
-                    catch(ReflectiveOperationException e){throw new IllegalStateException("Native row action failed",e);}
+            try{result=chain.proceed();}finally{if(previous==null)frames.remove();else frames.set(previous);}
+            if(f.registered&&f.action!=null){
+                Object action=f.action;
+                extras.nativeSwipe.action(f.row,action,()->{
+                    try{invoke.invoke(action);}catch(ReflectiveOperationException e){throw new IllegalStateException(e);}
                 });
             }
             return result;
         });
-        module.glassHook(clickable,chain->{
-            Object result=chain.proceed();
-            NativeRowFrame f=frames.get();
-            // pbo0.g's normal row click installs its arg1 as foundation.c.e arg10.
-            // 0x19c is the exact observed default mask for that registration.
-            if(f!=null&&chain.getArg(10)==f.action&&Integer.valueOf(0x19c).equals(chain.getArg(11)))
-                f.registered=true;
+        module.glassHook(draw,chain->{
+            RowFrame f=frames.get();
+            if(f!=null&&chain.getArg(0)==f.row&&chain.getArg(1)!=null)f.action=chain.getArg(1);
+            return chain.proceed();
+        });
+        module.glassHook(click,chain->{
+            Object result=chain.proceed();RowFrame f=frames.get();
+            // Exact action identity and the verified default-enabled registration mask.
+            if(f!=null&&f.action!=null&&chain.getArg(10)==f.action&&Integer.valueOf(0x19c).equals(chain.getArg(11)))f.registered=true;
             return result;
         });
-        module.glassDeopt(rowRender);module.glassDeopt(compact);module.glassDeopt(expanded);
+        for(Method m:new Method[]{outer,history,dispatcher,row,draw})module.glassDeopt(m);
     }
-    private static Class<?> type(ClassLoader l,String name)throws Exception{return Class.forName(name,false,l);}
-    private static Field field(Class<?> c,String n,Class<?> t)throws Exception{
-        Field f=c.getDeclaredField(n);
-        if(f.getType()!=t)throw new NoSuchFieldException(c.getName()+"."+n);
-        f.setAccessible(true);return f;
+    private static boolean active(ConversationExtras extras){return Looper.myLooper()==Looper.getMainLooper()&&extras.capturingNativeHistory();}
+    private static String desc(Class<?> c){
+        if(c.isArray())return c.getName().replace('.','/');
+        if(c==int.class)return "I";if(c==boolean.class)return "Z";if(c==float.class)return "F";if(c==void.class)return "V";
+        return "L"+c.getName().replace('.','/')+";";
+    }
+    private static Class<?> type(ClassLoader loader,String d)throws ClassNotFoundException{
+        switch(d){case "I":return int.class;case "Z":return boolean.class;case "F":return float.class;
+            case "V":return void.class;case "J":return long.class;case "B":return byte.class;
+            case "S":return short.class;case "C":return char.class;case "D":return double.class;}
+        return Class.forName(d.startsWith("L")?d.substring(1,d.length()-1).replace('/','.'):d.replace('/','.'),false,loader);
+    }
+    private static Method method(ClassLoader loader,NativeSwipeDex.Ref r)throws Exception{
+        Class<?>[] p=new Class<?>[r.params.length];for(int i=0;i<p.length;i++)p[i]=type(loader,r.params[i]);
+        Method m=type(loader,r.owner).getDeclaredMethod(r.name,p);
+        if(!Modifier.isStatic(m.getModifiers())||m.getReturnType()!=type(loader,r.result))throw new NoSuchMethodException(r.key());
+        m.setAccessible(true);return m;
     }
     private NativeSidebarHooks(){}
 }
