@@ -1,0 +1,47 @@
+name: Compile and validate experimental source
+
+on:
+  push:
+    branches: [conversation-extras]
+    paths:
+      - '.github/workflows/validate-extras.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-extras-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    if: github.ref == 'refs/heads/conversation-extras'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Locate Android API 36
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [[ ! -f "$sdk/platforms/android-36/android.jar" ]]; then
+            manager=$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
+            test -n "$manager"
+            "$manager" --sdk_root="$sdk" 'platforms;android-36'
+          fi
+          test -f "$sdk/platforms/android-36/android.jar"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+      - name: Compile Android Java and run regression tests
+        run: python3 build.py --compile-only
+      - name: Confirm no packages were created
+        run: |
+          test ! -e unsigned.apk
+          test ! -d dist || ! find dist -type f -name '*.apk' -print -quit | grep -q .
+          echo 'Java and regression checks passed; no APK packaged or uploaded.' >> "$GITHUB_STEP_SUMMARY"
