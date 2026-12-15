@@ -94,7 +94,7 @@ with zipfile.ZipFile(ROOT/'classes.jar','w') as z:
 run('java','-cp',TOOLS/'r8.jar','com.android.tools.r8.D8','--min-api','32','--lib',android_jar,'--classpath',TOOLS/'xposed.jar','--output',ROOT/'package',ROOT/'classes.jar',TOOLS/'xposed-service.jar',TOOLS/'xposed-interface.jar')
 assets=ROOT/'package/assets';assets.mkdir(exist_ok=True)
 with zipfile.ZipFile(assets/'module-source.zip','w',zipfile.ZIP_DEFLATED) as z:
- selected=[ROOT/n for n in ['Compile.java','build.py','README.md','CHANGELOG.md','LICENSE','.gitignore','package/AndroidManifest.xml','package/apktool.yml']]
+ selected=[ROOT/n for n in ['Compile.java','build.py','README.md','CHANGELOG.md','HANDOFF.md','ENGLISH.md','LICENSE','.gitignore','package/AndroidManifest.xml','package/apktool.yml']]
  for folder in ['src','tests','docs','package/res','package/unknown']:
   selected.extend(p for p in (ROOT/folder).rglob('*') if p.is_file())
  for p in sorted(set(selected)):
