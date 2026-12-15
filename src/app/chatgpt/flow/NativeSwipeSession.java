@@ -21,7 +21,9 @@ final class NativeSwipeSession {
     boolean contains(Object row){return !invalid&&!consumed&&index(row)>=0;}
     void order(List<?> ordered){
         if(invalid||consumed)return;
-        if(ordered==null||ordered.isEmpty()||ordered.size()>400){reject();return;}
+        if(ordered==null||ordered.size()>400){reject();return;}
+        // The opening composition can contain a loading/empty state before real history arrives.
+        if(ordered.isEmpty()){if(active!=null)reject();else{rows.clear();actions.clear();conflicts.clear();}return;}
         boolean same=rows.size()==ordered.size();
         for(int i=0;same&&i<rows.size();i++)same=rows.get(i)==ordered.get(i);
         if(same)return;

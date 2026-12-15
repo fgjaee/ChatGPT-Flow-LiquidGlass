@@ -51,7 +51,9 @@ final class NativeSidebarHooks {
                     try{
                         bind(module,extras,stateRender,history,row,draw,selected,click,dispatcher,invoke,order,rowType);
                         extras.nativeSidebarState(true,false);
-                        android.util.Log.i("ConversationExtras","Native swipe fingerprints resolved for "+build);
+                        android.util.Log.i("ConversationExtras","Native swipe fingerprints resolved for "+build
+                                +"; history="+map.history.owner+"#"+map.history.name+"; row="+map.row.name
+                                +"; selected="+map.selected.owner+"#"+map.selected.name+"; order="+map.order.name);
                     }catch(Throwable error){
                         extras.nativeSidebarState(false,false);module.glassError("Native swipe binding unavailable",error);
                     }
@@ -106,7 +108,7 @@ final class NativeSidebarHooks {
         });
         module.glassHook(draw,chain->{
             RowFrame f=frames.get();
-            if(f!=null&&chain.getArg(0)==f.row&&chain.getArg(1)!=null)f.action=chain.getArg(1);
+            if(f!=null&&chain.getArg(0)==f.row&&chain.getArg(1)!=null){f.action=chain.getArg(1);f.registered=false;}
             return chain.proceed();
         });
         module.glassHook(click,chain->{

@@ -273,11 +273,12 @@ final class NativeSwipeDex {
                         if(add.op>=0x74){if((add.word>>>8)!=2)continue;listReg=reg;itemReg=reg+1;}
                         else{if((add.word>>>12)!=2)continue;listReg=reg&15;itemReg=(reg>>>4)&15;}
                         if(itemReg!=rowReg)continue;
-                        for(int k=j+1;k<Math.min(code.size(),j+18);k++){
+                        for(int k=j+1;k<Math.min(code.size(),j+7);k++){
                             Instruction put=code.get(k);
                             if(put.op!=0x5b||((put.word>>>8)&15)!=listReg)continue;
                             Member f=field(u16(put.at+2));
                             if(f.owner.equals(state)&&f.type.equals(ARRAY))fields.put(f.key(),f);
+                            break;
                         }
                     }
                 }

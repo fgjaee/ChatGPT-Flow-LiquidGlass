@@ -8,6 +8,7 @@ final class NativeSwipeSessionTest {
         Object a=new String("same"),b=new String("same"),c=new Object(),callback=new Object();
         List<Object> order=Arrays.asList(a,b,c);
         final int[] count={0};
+        s.order(Collections.emptyList());
         s.order(order);
         check(s.current(a,"active",o->o==b));
         s.action(c,callback,()->count[0]++);
